@@ -96,6 +96,51 @@ describe("student registration and enrollment", () => {
     expect(enrollments.findActiveByGroupId("group-test")).toHaveLength(1);
   });
 
+  it("preserves withdrawal periods when an enrollment is reactivated", () => {
+    users.save(makeUser("student-user-history", "history@example.test", "student.history", "ESTUDIANTE"));
+    students.save(makeStudent("student-history", "student-user-history", "DOC-HISTORY"));
+    enrollments.save({
+      id: "enrollment-history",
+      studentId: "student-history",
+      groupId: "group-test",
+      status: "ACTIVA",
+      enrolledAt: "2026-09-01T10:00:00.000Z"
+    });
+    enrollments.save({
+      id: "enrollment-history",
+      studentId: "student-history",
+      groupId: "group-test",
+      status: "ACTIVA",
+      enrolledAt: "2026-09-01T10:00:00.000Z"
+    });
+    const timestamps = [
+      "2026-10-15T12:00:00.000Z",
+      "2026-11-01T12:00:00.000Z"
+    ];
+    const periodRepository = new EnrollmentRepository(database, () => timestamps.shift() ?? "");
+
+    expect(periodRepository.withdraw("enrollment-history").withdrawnAt)
+      .toBe("2026-10-15T12:00:00.000Z");
+    const reactivated = periodRepository.assignGroupWithCapacity("student-history", "group-test");
+    expect(reactivated).toMatchObject({
+      id: "enrollment-history",
+      status: "ACTIVA",
+      enrolledAt: "2026-11-01T12:00:00.000Z",
+      withdrawnAt: null
+    });
+    expect(
+      database
+        .prepare<[], { enrolled_at: string; withdrawn_at: string | null }>(
+          "SELECT enrolled_at, withdrawn_at FROM enrollment_periods " +
+            "WHERE enrollment_id = 'enrollment-history' ORDER BY enrolled_at"
+        )
+        .all()
+    ).toEqual([
+      { enrolled_at: "2026-09-01T10:00:00.000Z", withdrawn_at: "2026-10-15T12:00:00.000Z" },
+      { enrolled_at: "2026-11-01T12:00:00.000Z", withdrawn_at: null }
+    ]);
+  });
+
   it("requires a guardian and consent before registering a minor", async () => {
     const studentService = createStudentService(async () => ({
       emailId: "mail-test",

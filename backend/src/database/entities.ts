@@ -67,6 +67,7 @@ export interface EnrollmentEntity {
   groupId: string;
   status: EnrollmentStatus;
   enrolledAt: string;
+  withdrawnAt?: string | null;
 }
 
 export interface ClassSessionEntity {

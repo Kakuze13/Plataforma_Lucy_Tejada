@@ -74,7 +74,69 @@ export interface AttendanceMetrics {
   }>;
 }
 
+export interface GeographyMetrics {
+  studentCount: number;
+  byNeighborhood: Array<{ name: string; studentCount: number }>;
+  byCity: Array<{ name: string; studentCount: number }>;
+}
+
+export interface EvaluationMetrics {
+  evaluationCount: number;
+  byLevel: Array<{ id: string; name: string; levelOrder: number; evaluationCount: number }>;
+  byIndicator: Array<{ id: string; name: string; evaluationCount: number }>;
+}
+
+export interface ProgramMetrics {
+  summary: {
+    programCount: number;
+    groupCount: number;
+    enrollmentCount: number;
+    capacity: number;
+    occupancyRate: number;
+  };
+  byProgram: Array<{
+    id: string;
+    name: string;
+    groupCount: number;
+    enrollmentCount: number;
+    capacity: number;
+    availableSeats: number;
+    occupancyRate: number;
+  }>;
+  byGroup: Array<{
+    id: string;
+    name: string;
+    programName: string;
+    enrollmentCount: number;
+    capacity: number;
+    availableSeats: number;
+    occupancyRate: number;
+  }>;
+}
+
+export interface DropoutPeriodMetrics {
+  from: string;
+  to: string;
+  dropoutCount: number;
+  evaluableCount: number;
+  insufficientCount: number;
+  confirmedDropoutCount: number;
+  attendanceDropoutCount: number;
+  dropoutRate: number | null;
+}
+
+export interface DropoutMetrics {
+  thresholdPercent: number;
+  minimumSessions: number;
+  current: DropoutPeriodMetrics | null;
+  previous: DropoutPeriodMetrics | null;
+}
+
 export interface DashboardOverview {
   enrollment: EnrollmentMetrics;
   attendance: AttendanceMetrics;
+  geography: GeographyMetrics;
+  evaluation: EvaluationMetrics;
+  program: ProgramMetrics;
+  dropout: DropoutMetrics;
 }

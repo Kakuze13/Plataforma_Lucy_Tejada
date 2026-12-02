@@ -481,7 +481,8 @@ function enrollmentFromRow(row: RepositoryRow): EnrollmentEntity {
     studentId: stringValue(row, "student_id"),
     groupId: stringValue(row, "group_id"),
     status: enumValue(row, "status", enrollmentStatuses),
-    enrolledAt: stringValue(row, "enrolled_at")
+    enrolledAt: stringValue(row, "enrolled_at"),
+    withdrawnAt: nullableStringValue(row, "withdrawn_at")
   };
 }
 
@@ -491,13 +492,75 @@ function enrollmentToRow(entity: EnrollmentEntity): RepositoryRecord {
     student_id: entity.studentId,
     group_id: entity.groupId,
     status: entity.status,
-    enrolled_at: entity.enrolledAt
+    enrolled_at: entity.enrolledAt,
+    withdrawn_at: entity.withdrawnAt ?? null
   };
 }
 
 export class EnrollmentRepository extends BaseRepository<EnrollmentEntity> {
-  constructor(database: Database.Database) {
+  constructor(
+    database: Database.Database,
+    private readonly now: () => string = () => new Date().toISOString()
+  ) {
     super(database, "enrollments", enrollmentFromRow, enrollmentToRow);
+  }
+
+  override save(entity: EnrollmentEntity): EnrollmentEntity {
+    const withdrawnAt = entity.withdrawnAt;
+    const persist = () => {
+      const existing = this.findById(entity.id);
+      if (existing === undefined) {
+        super.save(entity);
+      } else {
+        this.database
+          .prepare<[string, string, string, string, string | null, string]>(
+            "UPDATE enrollments SET student_id = ?, group_id = ?, status = ?, enrolled_at = ?, " +
+              "withdrawn_at = ? WHERE id = ?"
+          )
+          .run(
+            entity.studentId,
+            entity.groupId,
+            entity.status,
+            entity.enrolledAt,
+            withdrawnAt ?? null,
+            entity.id
+          );
+      }
+
+      if (entity.status === "ACTIVA") {
+        this.database
+          .prepare<[string, string, string, string, string]>(
+            "INSERT INTO enrollment_periods (id, enrollment_id, enrolled_at, withdrawn_at) " +
+              "SELECT ?, ?, ?, NULL WHERE NOT EXISTS (" +
+              "SELECT 1 FROM enrollment_periods WHERE enrollment_id = ? AND enrolled_at = ?)"
+          )
+          .run(randomUUID(), entity.id, entity.enrolledAt, entity.id, entity.enrolledAt);
+        this.database
+          .prepare<[string, string]>(
+            "UPDATE enrollment_periods SET withdrawn_at = NULL " +
+              "WHERE enrollment_id = ? AND enrolled_at = ?"
+          )
+          .run(entity.id, entity.enrolledAt);
+      } else if (withdrawnAt != null) {
+        this.database
+          .prepare<[string, string, string, string, string, string]>(
+            "INSERT INTO enrollment_periods (id, enrollment_id, enrolled_at, withdrawn_at) " +
+              "SELECT ?, ?, ?, ? WHERE NOT EXISTS (" +
+              "SELECT 1 FROM enrollment_periods WHERE enrollment_id = ? AND enrolled_at = ?)"
+          )
+          .run(randomUUID(), entity.id, entity.enrolledAt, withdrawnAt, entity.id, entity.enrolledAt);
+        this.database
+          .prepare<[string, string, string]>(
+            "UPDATE enrollment_periods SET withdrawn_at = ? " +
+              "WHERE enrollment_id = ? AND enrolled_at = ?"
+          )
+          .run(withdrawnAt, entity.id, entity.enrolledAt);
+      }
+      return entity;
+    };
+    return this.database.inTransaction
+      ? persist()
+      : this.database.transaction(persist).immediate();
   }
 
   findActiveByGroupId(groupId: string, limit = 50, offset = 0): EnrollmentEntity[] {
@@ -610,14 +673,21 @@ export class EnrollmentRepository extends BaseRepository<EnrollmentEntity> {
       throw new EnrollmentError("El grupo cambió durante la matrícula. Intenta de nuevo.", 409);
     }
 
-    const enrolledAt = new Date().toISOString();
+    const enrolledAt = this.now();
     if (existingEnrollment !== undefined) {
       this.database
         .prepare<[string, string]>(
-          "UPDATE enrollments SET status = 'ACTIVA', enrolled_at = ? WHERE id = ?"
+          "UPDATE enrollments SET status = 'ACTIVA', enrolled_at = ?, withdrawn_at = NULL WHERE id = ?"
         )
         .run(enrolledAt, existingEnrollment.id);
-      return { ...existingEnrollment, status: "ACTIVA", enrolledAt };
+      const reactivated = {
+        ...existingEnrollment,
+        status: "ACTIVA" as const,
+        enrolledAt,
+        withdrawnAt: null
+      };
+      this.save(reactivated);
+      return reactivated;
     }
 
     const enrollment: EnrollmentEntity = {
@@ -625,7 +695,8 @@ export class EnrollmentRepository extends BaseRepository<EnrollmentEntity> {
       studentId,
       groupId,
       status: "ACTIVA",
-      enrolledAt
+      enrolledAt,
+      withdrawnAt: null
     };
     this.save(enrollment);
     return enrollment;
@@ -640,11 +711,22 @@ export class EnrollmentRepository extends BaseRepository<EnrollmentEntity> {
       if (enrollment.status === "RETIRADA") {
         return enrollment;
       }
+      const withdrawnAt = this.now();
       this.database
         .prepare<[string]>("UPDATE groups SET version = version + 1 WHERE id = ?")
         .run(enrollment.groupId);
-      const withdrawn = { ...enrollment, status: "RETIRADA" as const };
-      this.save(withdrawn);
+      this.database
+        .prepare<[string, string]>(
+          "UPDATE enrollments SET status = 'RETIRADA', withdrawn_at = ? WHERE id = ?"
+        )
+        .run(withdrawnAt, enrollment.id);
+      this.database
+        .prepare<[string, string]>(
+          "UPDATE enrollment_periods SET withdrawn_at = ? " +
+            "WHERE enrollment_id = ? AND withdrawn_at IS NULL"
+        )
+        .run(withdrawnAt, enrollment.id);
+      const withdrawn = { ...enrollment, status: "RETIRADA" as const, withdrawnAt };
       return withdrawn;
     });
     return transaction.immediate();

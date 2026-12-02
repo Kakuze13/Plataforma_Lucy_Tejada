@@ -13,7 +13,10 @@ import {
   ClassSessionRepository,
   EducatorRepository,
   EnrollmentRepository,
+  EvaluationLevelRepository,
+  EvaluationRepository,
   GroupRepository,
+  IndicatorRepository,
   ProgramRepository,
   StudentRepository,
   UserRepository
@@ -31,12 +34,18 @@ import { AnalyticsRepository } from "./analytics-repository.js";
 import {
   AttendanceMetricsProvider,
   DashboardService,
-  EnrollmentMetricsProvider
+  DropoutMetricsProvider,
+  EnrollmentMetricsProvider,
+  EvaluationMetricsProvider,
+  GeographyMetricsProvider,
+  ProgramMetricsProvider
 } from "./dashboard-service.js";
+import { getDropoutConfig } from "./dropout-config.js";
 
 describe("administrative dashboards", () => {
   let database: Database.Database;
   let dashboardService: DashboardService;
+  let enrollments: EnrollmentRepository;
   let tokenProvider: JwtTokenProvider;
   let app: ReturnType<typeof createApp>;
 
@@ -47,9 +56,15 @@ describe("administrative dashboards", () => {
     const programs = new ProgramRepository(database);
     const groups = new GroupRepository(database);
     const students = new StudentRepository(database);
-    const enrollments = new EnrollmentRepository(database);
+    enrollments = new EnrollmentRepository(
+      database,
+      () => "2026-10-15T12:00:00.000Z"
+    );
     const sessions = new ClassSessionRepository(database);
     const attendance = new AttendanceRecordRepository(database);
+    const indicators = new IndicatorRepository(database);
+    const evaluationLevels = new EvaluationLevelRepository(database);
+    const evaluations = new EvaluationRepository(database);
 
     users.save(makeUser("admin-user", "admin@example.test", "admin.demo", "ADMINISTRATIVO"));
     users.save(makeUser("educator-user", "educator@example.test", "educator.demo", "EDUCADOR"));
@@ -65,9 +80,41 @@ describe("administrative dashboards", () => {
     groups.save(makeGroup("group-two", "program-two", "educator-two", "Grupo 2"));
     students.save(makeStudent("student-one", "Femenino"));
     students.save(makeStudent("student-two", "Masculino"));
-    enrollments.save(makeEnrollment("enrollment-one", "student-one", "group-one", "2026-09-10"));
+    indicators.save({
+      id: "indicator-one",
+      programId: "program-one",
+      name: "Creatividad",
+      description: "Explora distintas ideas."
+    });
+    indicators.save({
+      id: "indicator-two",
+      programId: "program-two",
+      name: "Técnica",
+      description: "Desarrolla la práctica."
+    });
+    evaluationLevels.save({ id: "level-one", name: "En proceso", order: 1 });
+    evaluationLevels.save({ id: "level-two", name: "Destacado", order: 2 });
+    enrollments.save(makeEnrollment("enrollment-one", "student-one", "group-one", "2026-09-01"));
     enrollments.save(makeEnrollment("enrollment-two", "student-two", "group-one", "2026-10-01"));
     enrollments.save(makeEnrollment("enrollment-three", "student-one", "group-two", "2026-10-01"));
+    evaluations.save({
+      id: "evaluation-one",
+      enrollmentId: "enrollment-one",
+      indicatorId: "indicator-one",
+      levelId: "level-two",
+      comment: "Avanza con creatividad.",
+      educatorId: "educator-one",
+      createdAt: "2026-10-05T12:00:00.000Z"
+    });
+    evaluations.save({
+      id: "evaluation-two",
+      enrollmentId: "enrollment-three",
+      indicatorId: "indicator-two",
+      levelId: "level-one",
+      comment: "Continúa practicando.",
+      educatorId: "educator-two",
+      createdAt: "2026-10-06T12:00:00.000Z"
+    });
 
     const sessionOne = makeSession("session-one", "group-one", "2026-09-01");
     const sessionTwo = makeSession("session-two", "group-one", "2026-10-01");
@@ -87,7 +134,11 @@ describe("administrative dashboards", () => {
     dashboardService = new DashboardService(
       analyticsRepository,
       new EnrollmentMetricsProvider(analyticsRepository),
-      new AttendanceMetricsProvider(analyticsRepository)
+      new AttendanceMetricsProvider(analyticsRepository),
+      new GeographyMetricsProvider(analyticsRepository),
+      new EvaluationMetricsProvider(analyticsRepository),
+      new ProgramMetricsProvider(analyticsRepository),
+      new DropoutMetricsProvider(analyticsRepository, { thresholdPercent: 50, minimumSessions: 4 })
     );
     tokenProvider = new JwtTokenProvider("dashboard-test-secret-at-least-32-characters");
     const authService = new AuthService(
@@ -143,6 +194,29 @@ describe("administrative dashboards", () => {
       { gender: "Femenino", studentCount: 1 },
       { gender: "Masculino", studentCount: 1 }
     ]);
+    expect(overview.body.geography).toEqual({
+      studentCount: 2,
+      byNeighborhood: [{ name: "Centro", studentCount: 2 }],
+      byCity: [{ name: "Pereira", studentCount: 2 }]
+    });
+    expect(overview.body.evaluation).toMatchObject({
+      evaluationCount: 2,
+      byLevel: [
+        { id: "level-one", name: "En proceso", levelOrder: 1, evaluationCount: 1 },
+        { id: "level-two", name: "Destacado", levelOrder: 2, evaluationCount: 1 }
+      ],
+      byIndicator: [
+        { id: "indicator-one", name: "Creatividad", evaluationCount: 1 },
+        { id: "indicator-two", name: "Técnica", evaluationCount: 1 }
+      ]
+    });
+    expect(overview.body.program.summary).toEqual({
+      programCount: 2,
+      groupCount: 2,
+      enrollmentCount: 3,
+      capacity: 40,
+      occupancyRate: 8
+    });
     expect(overview.body.attendance.summary).toMatchObject({
       attendanceRate: 50,
       sessionCount: 3,
@@ -210,6 +284,80 @@ describe("administrative dashboards", () => {
       .get("/api/dashboards/overview?from=2026-10-01&to=2026-09-01")
       .set("Authorization", `Bearer ${adminToken}`);
     expect(invalid.status).toBe(400);
+  });
+
+  it("uses validated defaults for dropout threshold and minimum sessions", () => {
+    expect(getDropoutConfig({})).toEqual({ thresholdPercent: 50, minimumSessions: 4 });
+    expect(getDropoutConfig({
+      DROPOUT_THRESHOLD_PERCENT: "65",
+      DROPOUT_MIN_SESSIONS: "6"
+    })).toEqual({ thresholdPercent: 65, minimumSessions: 6 });
+    expect(() => getDropoutConfig({ DROPOUT_THRESHOLD_PERCENT: "101" })).toThrow();
+    expect(() => getDropoutConfig({ DROPOUT_MIN_SESSIONS: "0" })).toThrow();
+    expect(() => getDropoutConfig({ DROPOUT_THRESHOLD_PERCENT: "" })).toThrow();
+  });
+
+  it("compares equal-length periods, excludes excused attendance, and respects dropout safeguards", async () => {
+    database.prepare(
+      "INSERT INTO class_sessions (id, group_id, date) VALUES " +
+        "('session-sep-08', 'group-one', '2026-09-08'), " +
+        "('session-sep-15', 'group-one', '2026-09-15'), " +
+        "('session-sep-22', 'group-one', '2026-09-22'), " +
+        "('session-oct-08', 'group-one', '2026-10-08'), " +
+        "('session-oct-15', 'group-one', '2026-10-15'), " +
+        "('session-oct-22', 'group-one', '2026-10-22'), " +
+        "('session-oct-group-two-02', 'group-two', '2026-10-02'), " +
+        "('session-oct-group-two-09', 'group-two', '2026-10-09'), " +
+        "('session-oct-group-two-16', 'group-two', '2026-10-16'), " +
+        "('session-oct-group-two-23', 'group-two', '2026-10-23')"
+    ).run();
+    database.prepare(
+      "INSERT INTO attendance_records (id, session_id, enrollment_id, status, updated_at) VALUES " +
+        "('attendance-sep-08', 'session-sep-08', 'enrollment-one', 'AUSENTE', '2026-09-08T18:00:00.000Z'), " +
+        "('attendance-sep-15', 'session-sep-15', 'enrollment-one', 'EXCUSADO', '2026-09-15T18:00:00.000Z'), " +
+        "('attendance-sep-22', 'session-sep-22', 'enrollment-one', 'EXCUSADO', '2026-09-22T18:00:00.000Z'), " +
+        "('attendance-oct-08', 'session-oct-08', 'enrollment-one', 'AUSENTE', '2026-10-08T18:00:00.000Z'), " +
+        "('attendance-oct-15', 'session-oct-15', 'enrollment-one', 'AUSENTE', '2026-10-15T18:00:00.000Z'), " +
+        "('attendance-oct-22', 'session-oct-22', 'enrollment-one', 'AUSENTE', '2026-10-22T18:00:00.000Z'), " +
+        "('attendance-oct-group-two-02', 'session-oct-group-two-02', 'enrollment-three', 'PRESENTE', '2026-10-02T18:00:00.000Z'), " +
+        "('attendance-oct-group-two-09', 'session-oct-group-two-09', 'enrollment-three', 'PRESENTE', '2026-10-09T18:00:00.000Z'), " +
+        "('attendance-oct-group-two-16', 'session-oct-group-two-16', 'enrollment-three', 'PRESENTE', '2026-10-16T18:00:00.000Z'), " +
+        "('attendance-oct-group-two-23', 'session-oct-group-two-23', 'enrollment-three', 'PRESENTE', '2026-10-23T18:00:00.000Z')"
+    ).run();
+    enrollments.withdraw("enrollment-two");
+
+    const token = tokenProvider.issue({
+      id: "admin-user",
+      role: "ADMINISTRATIVO",
+      mustChangePassword: false
+    });
+    const response = await request(app)
+      .get("/api/dashboards/overview?from=2026-10-01&to=2026-10-30")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.dropout).toMatchObject({
+      thresholdPercent: 50,
+      minimumSessions: 4,
+      previous: {
+        from: "2026-09-01",
+        to: "2026-09-30",
+        dropoutCount: 0,
+        evaluableCount: 1,
+        insufficientCount: 0,
+        dropoutRate: 0
+      },
+      current: {
+        from: "2026-10-01",
+        to: "2026-10-30",
+        dropoutCount: 2,
+        evaluableCount: 3,
+        insufficientCount: 0,
+        confirmedDropoutCount: 1,
+        attendanceDropoutCount: 1,
+        dropoutRate: 67
+      }
+    });
   });
 
   it("isolates dashboard failures from the rest of the application", async () => {

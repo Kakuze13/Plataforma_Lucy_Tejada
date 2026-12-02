@@ -99,9 +99,71 @@ interface AttendanceMetrics {
   }>;
 }
 
+interface GeographyMetrics {
+  studentCount: number;
+  byNeighborhood: Array<{ name: string; studentCount: number }>;
+  byCity: Array<{ name: string; studentCount: number }>;
+}
+
+interface EvaluationMetrics {
+  evaluationCount: number;
+  byLevel: Array<{ id: string; name: string; levelOrder: number; evaluationCount: number }>;
+  byIndicator: Array<{ id: string; name: string; evaluationCount: number }>;
+}
+
+interface ProgramMetrics {
+  summary: {
+    programCount: number;
+    groupCount: number;
+    enrollmentCount: number;
+    capacity: number;
+    occupancyRate: number;
+  };
+  byProgram: Array<{
+    id: string;
+    name: string;
+    groupCount: number;
+    enrollmentCount: number;
+    capacity: number;
+    availableSeats: number;
+    occupancyRate: number;
+  }>;
+  byGroup: Array<{
+    id: string;
+    name: string;
+    programName: string;
+    enrollmentCount: number;
+    capacity: number;
+    availableSeats: number;
+    occupancyRate: number;
+  }>;
+}
+
+interface DropoutPeriodMetrics {
+  from: string;
+  to: string;
+  dropoutCount: number;
+  evaluableCount: number;
+  insufficientCount: number;
+  confirmedDropoutCount: number;
+  attendanceDropoutCount: number;
+  dropoutRate: number | null;
+}
+
+interface DropoutMetrics {
+  thresholdPercent: number;
+  minimumSessions: number;
+  current: DropoutPeriodMetrics | null;
+  previous: DropoutPeriodMetrics | null;
+}
+
 interface DashboardOverview {
   enrollment: EnrollmentMetrics;
   attendance: AttendanceMetrics;
+  geography: GeographyMetrics;
+  evaluation: EvaluationMetrics;
+  program: ProgramMetrics;
+  dropout: DropoutMetrics;
 }
 
 const emptyFilters: DashboardFilters = {
@@ -199,10 +261,102 @@ function isAttendanceMetrics(value: unknown): value is AttendanceMetrics {
     );
 }
 
+function isGeographyMetrics(value: unknown): value is GeographyMetrics {
+  if (!isRecord(value) || typeof value.studentCount !== "number") return false;
+  const isGeographyRow = (item: unknown) =>
+    isRecord(item) && typeof item.name === "string" && typeof item.studentCount === "number";
+  return Array.isArray(value.byNeighborhood) &&
+    value.byNeighborhood.every(isGeographyRow) &&
+    Array.isArray(value.byCity) &&
+    value.byCity.every(isGeographyRow);
+}
+
+function isEvaluationMetrics(value: unknown): value is EvaluationMetrics {
+  return isRecord(value) &&
+    typeof value.evaluationCount === "number" &&
+    Array.isArray(value.byLevel) &&
+    value.byLevel.every((item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.name === "string" &&
+      typeof item.levelOrder === "number" &&
+      typeof item.evaluationCount === "number"
+    ) &&
+    Array.isArray(value.byIndicator) &&
+    value.byIndicator.every((item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.name === "string" &&
+      typeof item.evaluationCount === "number"
+    );
+}
+
+function isProgramMetrics(value: unknown): value is ProgramMetrics {
+  if (!isRecord(value) || !isRecord(value.summary)) return false;
+  const summary = value.summary;
+  const isProgramRow = (item: unknown) =>
+    isRecord(item) &&
+    typeof item.id === "string" &&
+    typeof item.name === "string" &&
+    hasNumbers(item, [
+      "groupCount",
+      "enrollmentCount",
+      "capacity",
+      "availableSeats",
+      "occupancyRate"
+    ]);
+  return hasNumbers(summary, [
+    "programCount",
+    "groupCount",
+    "enrollmentCount",
+    "capacity",
+    "occupancyRate"
+  ]) &&
+    Array.isArray(value.byProgram) &&
+    value.byProgram.every(isProgramRow) &&
+    Array.isArray(value.byGroup) &&
+    value.byGroup.every((item) =>
+      isRecord(item) &&
+      typeof item.id === "string" &&
+      typeof item.name === "string" &&
+      typeof item.programName === "string" &&
+      hasNumbers(item, [
+        "enrollmentCount",
+        "capacity",
+        "availableSeats",
+        "occupancyRate"
+      ])
+    );
+}
+
+function isDropoutMetrics(value: unknown): value is DropoutMetrics {
+  if (!isRecord(value) ||
+      typeof value.thresholdPercent !== "number" ||
+      typeof value.minimumSessions !== "number") return false;
+  const isPeriod = (period: unknown): period is DropoutPeriodMetrics =>
+    isRecord(period) &&
+    typeof period.from === "string" &&
+    typeof period.to === "string" &&
+    hasNumbers(period, [
+      "dropoutCount",
+      "evaluableCount",
+      "insufficientCount",
+      "confirmedDropoutCount",
+      "attendanceDropoutCount"
+    ]) &&
+    (period.dropoutRate === null || typeof period.dropoutRate === "number");
+  return (value.current === null || isPeriod(value.current)) &&
+    (value.previous === null || isPeriod(value.previous));
+}
+
 function isDashboardOverview(value: unknown): value is DashboardOverview {
   return isRecord(value) &&
     isEnrollmentMetrics(value.enrollment) &&
-    isAttendanceMetrics(value.attendance);
+    isAttendanceMetrics(value.attendance) &&
+    isGeographyMetrics(value.geography) &&
+    isEvaluationMetrics(value.evaluation) &&
+    isProgramMetrics(value.program) &&
+    isDropoutMetrics(value.dropout);
 }
 
 function errorMessage(payload: unknown, fallback: string): string {
@@ -595,6 +749,148 @@ export function DashboardPage() {
                 </div>
               </div>
             </section>
+            <section aria-labelledby="geography-heading" className="mt-10">
+              <div className="mb-4">
+                <p className="text-sm font-bold uppercase tracking-[0.14em] text-teal">Distribución territorial</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold text-indigo" id="geography-heading">
+                  Estudiantes por ubicación
+                </h2>
+                <p className="mt-2 text-sm text-ink/65">
+                  Cuenta estudiantes únicos con matrícula activa en los filtros seleccionados.
+                </p>
+              </div>
+              <div className="grid gap-5 lg:grid-cols-2">
+                <ChartPanel title="Por barrio o zona" description={`${dashboard.geography.studentCount} estudiantes únicos`}>
+                  <HorizontalBarChart
+                    data={dashboard.geography.byNeighborhood}
+                    dataKey="studentCount"
+                    labelKey="name"
+                    label="Estudiantes"
+                    color={chartColors[0]}
+                    height={Math.max(300, dashboard.geography.byNeighborhood.length * 34)}
+                  />
+                </ChartPanel>
+                <ChartPanel title="Por ciudad de origen" description="Estudiantes únicos por ciudad">
+                  <HorizontalBarChart
+                    data={dashboard.geography.byCity}
+                    dataKey="studentCount"
+                    labelKey="name"
+                    label="Estudiantes"
+                    color={chartColors[3]}
+                    height={Math.max(300, dashboard.geography.byCity.length * 34)}
+                  />
+                </ChartPanel>
+              </div>
+            </section>
+
+            <section aria-labelledby="evaluation-heading" className="mt-10">
+              <div className="mb-4">
+                <p className="text-sm font-bold uppercase tracking-[0.14em] text-terracotta">Evaluaciones</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold text-indigo" id="evaluation-heading">
+                  Progreso por nivel e indicador
+                </h2>
+                <p className="mt-2 text-sm text-ink/65">
+                  {dashboard.evaluation.evaluationCount} evaluaciones registradas para los filtros seleccionados.
+                </p>
+              </div>
+              <div className="grid gap-5 lg:grid-cols-2">
+                <ChartPanel title="Evaluaciones por nivel" description="Distribución de los niveles alcanzados">
+                  <HorizontalBarChart
+                    data={dashboard.evaluation.byLevel}
+                    dataKey="evaluationCount"
+                    labelKey="name"
+                    label="Evaluaciones"
+                    color={chartColors[2]}
+                    height={320}
+                  />
+                </ChartPanel>
+                <ChartPanel title="Evaluaciones por indicador" description="Cantidad de registros por indicador">
+                  <HorizontalBarChart
+                    data={dashboard.evaluation.byIndicator}
+                    dataKey="evaluationCount"
+                    labelKey="name"
+                    label="Evaluaciones"
+                    color={chartColors[1]}
+                    height={Math.max(300, dashboard.evaluation.byIndicator.length * 38)}
+                  />
+                </ChartPanel>
+              </div>
+            </section>
+
+            <section aria-labelledby="program-heading" className="mt-10">
+              <div className="mb-4">
+                <p className="text-sm font-bold uppercase tracking-[0.14em] text-teal">Programas</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold text-indigo" id="program-heading">
+                  Ocupación de grupos y cupos
+                </h2>
+              </div>
+              <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiCard
+                  icon={<ChartNoAxesCombined size={20} aria-hidden="true" />}
+                  label="Ocupación total"
+                  value={`${dashboard.program.summary.occupancyRate}%`}
+                  detail={`${dashboard.program.summary.enrollmentCount} de ${dashboard.program.summary.capacity} cupos`}
+                />
+                <KpiCard
+                  icon={<UsersRound size={20} aria-hidden="true" />}
+                  label="Cupos disponibles"
+                  value={dashboard.program.summary.capacity - dashboard.program.summary.enrollmentCount}
+                  detail={`${dashboard.program.summary.groupCount} grupos activos`}
+                />
+              </div>
+              <div className="grid gap-5 lg:grid-cols-2">
+                <ChartPanel title="Ocupación por programa" description="Matrículas activas sobre capacidad total">
+                  <HorizontalBarChart
+                    data={dashboard.program.byProgram}
+                    dataKey="occupancyRate"
+                    labelKey="name"
+                    label="Ocupación (%)"
+                    color={chartColors[3]}
+                    height={Math.max(300, dashboard.program.byProgram.length * 38)}
+                    domain={[0, 100]}
+                  />
+                </ChartPanel>
+                <ChartPanel title="Ocupación por grupo" description="Cupos ocupados sobre capacidad del grupo">
+                  <HorizontalBarChart
+                    data={dashboard.program.byGroup.map((group) => ({
+                      ...group,
+                      chartLabel: `${group.programName} · ${group.name}`
+                    }))}
+                    dataKey="occupancyRate"
+                    labelKey="chartLabel"
+                    label="Ocupación (%)"
+                    color={chartColors[4]}
+                    height={Math.max(300, dashboard.program.byGroup.length * 34)}
+                    domain={[0, 100]}
+                  />
+                </ChartPanel>
+              </div>
+            </section>
+
+            <section aria-labelledby="dropout-heading" className="mt-10 pb-8">
+              <div className="mb-4">
+                <p className="text-sm font-bold uppercase tracking-[0.14em] text-terracotta">Seguimiento</p>
+                <h2 className="mt-1 font-display text-2xl font-semibold text-indigo" id="dropout-heading">
+                  Deserción estimada y retiros confirmados
+                </h2>
+                <p className="mt-2 max-w-3xl text-sm leading-6 text-ink/65">
+                  El sistema marca posible deserción solo con al menos {dashboard.dropout.minimumSessions} sesiones
+                  registradas y asistencia menor al {dashboard.dropout.thresholdPercent}%. Las excusas no cuentan
+                  como ausencias. Una matrícula retirada dentro del período cuenta como deserción confirmada.
+                </p>
+              </div>
+              {dashboard.dropout.current === null || dashboard.dropout.previous === null ? (
+                <p className="rounded-3xl bg-white p-6 text-sm text-ink/65">
+                  Selecciona las fechas Desde y Hasta para comparar el período con el intervalo inmediatamente
+                  anterior de igual duración.
+                </p>
+              ) : (
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <DropoutPeriodCard label="Período actual" period={dashboard.dropout.current} />
+                  <DropoutPeriodCard label="Período anterior" period={dashboard.dropout.previous} />
+                </div>
+              )}
+            </section>
           </>
         )}
       </div>
@@ -753,6 +1049,42 @@ function ChartEmpty() {
   return (
     <div className="flex h-64 items-center justify-center rounded-2xl bg-cream text-center text-sm text-ink/60">
       No hay datos para los filtros seleccionados.
+    </div>
+  );
+}
+
+function DropoutPeriodCard({
+  label,
+  period
+}: {
+  label: string;
+  period: DropoutPeriodMetrics;
+}) {
+  return (
+    <article className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
+      <h3 className="font-display text-lg font-semibold text-indigo">{label}</h3>
+      <p className="mt-1 text-sm text-ink/60">{period.from} a {period.to}</p>
+      <div className="mt-5 grid grid-cols-2 gap-4">
+        <MetricValue label="Matrículas con deserción" value={period.dropoutCount} />
+        <MetricValue
+          label="Tasa de deserción"
+          value={period.dropoutRate === null ? "Sin datos" : `${period.dropoutRate}%`}
+        />
+        <MetricValue label="Matrículas evaluables" value={period.evaluableCount} />
+        <MetricValue label="Datos insuficientes" value={period.insufficientCount} />
+      </div>
+      <p className="mt-5 border-t border-ink/10 pt-4 text-sm text-ink/65">
+        {period.confirmedDropoutCount} retiros confirmados · {period.attendanceDropoutCount} casos por asistencia baja.
+      </p>
+    </article>
+  );
+}
+
+function MetricValue({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div>
+      <p className="text-sm text-ink/60">{label}</p>
+      <p className="mt-1 font-semibold text-indigo">{value}</p>
     </div>
   );
 }

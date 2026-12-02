@@ -49,3 +49,10 @@
 - Los indicadores de matrícula cuentan matrículas activas en programas y grupos activos; la distribución por género cuenta estudiantes únicos para no duplicar a quien tenga más de una matrícula.
 - El filtro de fechas aplica `enrolled_at` a matrícula y la fecha de clase a asistencia. El promedio de asistencia es presentes / (presentes + ausentes); las excusas se muestran aparte y se excluyen del denominador.
 - Los indicadores se agregan en SQL y solo son accesibles a cuentas administrativas. Un fallo del dashboard devuelve un mensaje temporal de indisponibilidad sin detener las demás rutas de la plataforma.
+
+## Fase 9
+
+- Los indicadores geográficos cuentan estudiantes únicos con matrícula activa; las evaluaciones se agrupan por nivel e indicador, usando `created_at` para el filtro de fechas. La ocupación de programas usa matrículas activas frente a la capacidad actual de grupos activos.
+- La deserción estimada usa períodos inclusivos del mismo número de días; el período anterior termina el día antes del actual. Solo entran estudiantes con alguna matrícula activa durante cada período. Con menos de `DROPOUT_MIN_SESSIONS` sesiones registradas, el caso es insuficiente; las excusas no cuentan como presentes ni ausentes. Un retiro fechado dentro del período es confirmado y evaluable aunque no alcance el mínimo.
+- La tasa es ciclos de matrícula con deserción / ciclos de matrícula evaluables. Cada matrícula se evalúa por separado, incluso si un estudiante pertenece a más de un grupo. La asistencia bajo el umbral debe ser estrictamente menor; el valor inicial es 50% y puede ajustarse con `DROPOUT_THRESHOLD_PERCENT`.
+- `enrollment_periods` conserva los ciclos de matrícula y retiro. Las matrículas retiradas anteriores a esta migración no tienen fecha de retiro fiable y no se atribuyen a un período histórico.

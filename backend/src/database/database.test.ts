@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectionPoolConfig, createDatabase } from "./connection-pool-config.js";
 import { seedDemoData } from "../scripts/seed.js";
 import { ClassSessionRepository, StudentRepository } from "../repositories/entities-repositories.js";
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { schema } from "./schema.js";
 
 describe("SQLite database and demo seed", () => {
   let database: Database.Database;
@@ -29,6 +33,7 @@ describe("SQLite database and demo seed", () => {
         "programs",
         "groups",
         "enrollments",
+        "enrollment_periods",
         "class_sessions",
         "attendance_records",
         "indicators",
@@ -107,8 +112,10 @@ describe("SQLite database and demo seed", () => {
         "SELECT COUNT(*) AS count FROM (" +
           "SELECT e.student_id FROM enrollments e " +
           "JOIN attendance_records a ON a.enrollment_id = e.id " +
-          "WHERE e.status = 'ACTIVA' GROUP BY e.student_id " +
-          "HAVING SUM(CASE WHEN a.status = 'PRESENTE' THEN 1 ELSE 0 END) * 1.0 / COUNT(*) < 0.5)"
+          "WHERE e.status = 'ACTIVA' AND a.status IN ('PRESENTE', 'AUSENTE') " +
+          "GROUP BY e.student_id " +
+          "HAVING SUM(CASE WHEN a.status = 'PRESENTE' THEN 1 ELSE 0 END) * 1.0 / " +
+          "NULLIF(SUM(CASE WHEN a.status IN ('PRESENTE', 'AUSENTE') THEN 1 ELSE 0 END), 0) < 0.5)"
       )
       .get();
     expect(atRiskStudents?.count).toBe(6);
@@ -137,5 +144,59 @@ describe("SQLite database and demo seed", () => {
       .toBeGreaterThan(20);
     expect(() => sessions.findByGroupAndDateRange("group-01", "2026-11-30", "2026-09-01"))
       .toThrow(RangeError);
+  });
+
+  it("adds withdrawal tracking and backfills active enrollments from an existing database", () => {
+    const directory = mkdtempSync(join(tmpdir(), "lucy-schema-migration-"));
+    const databasePath = join(directory, "legacy.sqlite");
+    const legacySchema = schema
+      .replace(/[ ]{4}withdrawn_at TEXT,\n(?=[ ]{4}UNIQUE \(student_id, group_id\))/, "")
+      .replace(/[ ]{2}CREATE TABLE IF NOT EXISTS enrollment_periods \([\s\S]*?\n[ ]{2}\);\n\n/, "")
+      .replace(/[ ]{2}CREATE INDEX IF NOT EXISTS idx_enrollment_periods_dates[^\n]*\n/, "");
+    const legacyDatabase = new Database(databasePath);
+    legacyDatabase.exec(legacySchema);
+    legacyDatabase.exec(
+      "INSERT INTO users (id, email, username, role, created_at) VALUES " +
+        "('student-user-one', 'one@example.test', 'student.one', 'ESTUDIANTE', '2026-01-01'), " +
+        "('student-user-two', 'two@example.test', 'student.two', 'ESTUDIANTE', '2026-01-01'), " +
+        "('educator-user', 'educator@example.test', 'educator.one', 'EDUCADOR', '2026-01-01'); " +
+        "INSERT INTO students (id, user_id, document_id, full_name, birth_date, phone, email, address, " +
+        "neighborhood, city_of_origin, gender) VALUES " +
+        "('student-one', 'student-user-one', 'DOC-1', 'Student One', '2008-01-01', '3005550001', " +
+        "'one@example.test', 'Test address', 'Centro', 'Pereira', 'Femenino'), " +
+        "('student-two', 'student-user-two', 'DOC-2', 'Student Two', '2008-01-01', '3005550002', " +
+        "'two@example.test', 'Test address', 'Centro', 'Pereira', 'Masculino'); " +
+        "INSERT INTO educators (id, user_id, full_name, document_id, phone, email) VALUES " +
+        "('educator-one', 'educator-user', 'Educator One', 'EDU-1', '3005550003', 'educator@example.test'); " +
+        "INSERT INTO programs (id, name, description) VALUES ('program-one', 'Program One', 'Test'); " +
+        "INSERT INTO groups (id, program_id, educator_id, name, classroom, schedule_days, schedule_start, " +
+        "schedule_end, capacity) VALUES " +
+        "('group-one', 'program-one', 'educator-one', 'Group One', 'Room 1', '[\"MONDAY\"]', '16:00', '18:00', 10), " +
+        "('group-two', 'program-one', 'educator-one', 'Group Two', 'Room 2', '[\"TUESDAY\"]', '16:00', '18:00', 10); " +
+        "INSERT INTO enrollments (id, student_id, group_id, status, enrolled_at) VALUES " +
+        "('active-enrollment', 'student-one', 'group-one', 'ACTIVA', '2026-09-01T10:00:00.000Z'), " +
+        "('retired-enrollment', 'student-two', 'group-two', 'RETIRADA', '2026-08-01T10:00:00.000Z');"
+    );
+    legacyDatabase.close();
+
+    let migratedDatabase: Database.Database | undefined;
+    try {
+      migratedDatabase = createDatabase(new ConnectionPoolConfig(databasePath, 5_000));
+      const columns = migratedDatabase
+        .prepare<[], { name: string }>("PRAGMA table_info(enrollments)")
+        .all()
+        .map(({ name }) => name);
+      expect(columns).toContain("withdrawn_at");
+      expect(
+        migratedDatabase
+          .prepare<[], { enrollment_id: string }>(
+            "SELECT enrollment_id FROM enrollment_periods ORDER BY enrollment_id"
+          )
+          .all()
+      ).toEqual([{ enrollment_id: "active-enrollment" }]);
+    } finally {
+      migratedDatabase?.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

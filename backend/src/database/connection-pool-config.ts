@@ -50,5 +50,19 @@ export function createDatabase(
   database.pragma(`busy_timeout = ${config.busyTimeoutMs}`);
   database.pragma("journal_mode = WAL");
   database.exec(schema);
+  migrateEnrollmentPeriods(database);
   return database;
+}
+
+function migrateEnrollmentPeriods(database: Database.Database): void {
+  const columns = database.pragma("table_info(enrollments)") as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === "withdrawn_at")) {
+    database.exec("ALTER TABLE enrollments ADD COLUMN withdrawn_at TEXT");
+  }
+  database.exec(
+    "INSERT OR IGNORE INTO enrollment_periods (id, enrollment_id, enrolled_at, withdrawn_at) " +
+      "SELECT 'legacy-period-' || enrollments.id, enrollments.id, enrollments.enrolled_at, " +
+      "enrollments.withdrawn_at FROM enrollments " +
+      "WHERE enrollments.status = 'ACTIVA' OR enrollments.withdrawn_at IS NOT NULL"
+  );
 }

@@ -66,7 +66,17 @@ export const schema = `
     group_id TEXT NOT NULL REFERENCES groups(id),
     status TEXT NOT NULL CHECK (status IN ('ACTIVA', 'RETIRADA')),
     enrolled_at TEXT NOT NULL,
+    withdrawn_at TEXT,
     UNIQUE (student_id, group_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS enrollment_periods (
+    id TEXT PRIMARY KEY,
+    enrollment_id TEXT NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
+    enrolled_at TEXT NOT NULL,
+    withdrawn_at TEXT,
+    CHECK (withdrawn_at IS NULL OR withdrawn_at >= enrolled_at),
+    UNIQUE (enrollment_id, enrolled_at)
   );
 
   CREATE TABLE IF NOT EXISTS class_sessions (
@@ -135,6 +145,7 @@ export const schema = `
   CREATE INDEX IF NOT EXISTS idx_groups_educator_id ON groups(educator_id);
   CREATE INDEX IF NOT EXISTS idx_enrollments_group_status ON enrollments(group_id, status);
   CREATE INDEX IF NOT EXISTS idx_enrollments_student_status ON enrollments(student_id, status);
+  CREATE INDEX IF NOT EXISTS idx_enrollment_periods_dates ON enrollment_periods(enrolled_at, withdrawn_at);
   CREATE INDEX IF NOT EXISTS idx_class_sessions_group_date ON class_sessions(group_id, date);
   CREATE INDEX IF NOT EXISTS idx_attendance_records_session ON attendance_records(session_id);
   CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs(timestamp);

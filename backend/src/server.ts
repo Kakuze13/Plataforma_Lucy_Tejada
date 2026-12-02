@@ -38,8 +38,13 @@ import { AnalyticsRepository } from "./dashboards/analytics-repository.js";
 import {
   AttendanceMetricsProvider,
   DashboardService,
-  EnrollmentMetricsProvider
+  DropoutMetricsProvider,
+  EnrollmentMetricsProvider,
+  EvaluationMetricsProvider,
+  GeographyMetricsProvider,
+  ProgramMetricsProvider
 } from "./dashboards/dashboard-service.js";
+import { getDropoutConfig } from "./dashboards/dropout-config.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const database = createDatabase();
@@ -109,7 +114,11 @@ const analyticsRepository = new AnalyticsRepository(database);
 const dashboardService = new DashboardService(
   analyticsRepository,
   new EnrollmentMetricsProvider(analyticsRepository),
-  new AttendanceMetricsProvider(analyticsRepository)
+  new AttendanceMetricsProvider(analyticsRepository),
+  new GeographyMetricsProvider(analyticsRepository),
+  new EvaluationMetricsProvider(analyticsRepository),
+  new ProgramMetricsProvider(analyticsRepository),
+  new DropoutMetricsProvider(analyticsRepository, getDropoutConfig())
 );
 auditWorker.start();
 notificationRetryWorker.start();
