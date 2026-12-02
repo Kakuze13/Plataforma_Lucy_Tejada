@@ -476,7 +476,7 @@ export function EducatorWorkspacePage() {
     "w-full rounded-xl border border-ink/20 bg-white px-3 py-3 outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20";
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
       <div className="mx-auto max-w-6xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -489,15 +489,17 @@ export function EducatorWorkspacePage() {
           </p>
         </header>
 
-        {error !== "" && <p aria-live="polite" className="mt-5 rounded-2xl bg-white p-4 text-sm text-red-800" role="alert">{error}</p>}
+        {error !== "" && <p className="mt-5 rounded-2xl bg-white p-4 text-sm text-red-800" role="alert">{error}</p>}
         {notice !== "" && <p aria-live="polite" className="mt-5 rounded-2xl bg-teal/10 p-4 text-sm text-ink" role="status">{notice}</p>}
 
         <section className="mt-7 rounded-3xl bg-white p-5 shadow-sm sm:p-7">
           <label className="mb-2 block text-sm font-semibold" htmlFor="educator-group">Grupo asignado</label>
           {isLoading && groups.length === 0 ? (
-            <p className="text-sm text-ink/65">Cargando tus grupos...</p>
+            <p aria-live="polite" className="text-sm text-ink/70" role="status">Cargando tus grupos...</p>
           ) : groups.length === 0 ? (
-            <p className="text-sm text-ink/65">No tienes grupos activos asignados.</p>
+            <p aria-live="polite" className="text-sm text-ink/70" role="status">
+              No tienes grupos activos asignados.
+            </p>
           ) : (
             <select className={inputClass} id="educator-group" onChange={(event) => setGroupId(event.target.value)} value={groupId}>
               {groups.map((group) => (
@@ -523,21 +525,19 @@ export function EducatorWorkspacePage() {
               <SummaryCard label="Ausencias" value={String(summary?.absent ?? 0)} />
             </section>
 
-            <div className="mt-7 flex flex-wrap gap-2" role="tablist" aria-label="Herramientas del grupo">
+            <div className="mt-7 flex flex-wrap gap-2" role="group" aria-label="Herramientas del grupo">
               <button
-                aria-selected={activeTab === "attendance"}
+                aria-pressed={activeTab === "attendance"}
                 className={`rounded-full px-5 py-3 text-sm font-semibold ${activeTab === "attendance" ? "bg-indigo text-white" : "bg-white text-indigo"}`}
                 onClick={() => setActiveTab("attendance")}
-                role="tab"
                 type="button"
               >
                 Asistencia
               </button>
               <button
-                aria-selected={activeTab === "evaluation"}
+                aria-pressed={activeTab === "evaluation"}
                 className={`rounded-full px-5 py-3 text-sm font-semibold ${activeTab === "evaluation" ? "bg-indigo text-white" : "bg-white text-indigo"}`}
                 onClick={() => setActiveTab("evaluation")}
-                role="tab"
                 type="button"
               >
                 Evaluaciones
@@ -574,7 +574,9 @@ export function EducatorWorkspacePage() {
                   <>
                     <div className="mt-5 overflow-hidden rounded-2xl border border-ink/10">
                       {students.length === 0 ? (
-                        <p className="p-5 text-sm text-ink/65">El grupo no tiene estudiantes activos para esta sesión.</p>
+                        <p aria-live="polite" className="p-5 text-sm text-ink/70" role="status">
+                          El grupo no tiene estudiantes activos para esta sesión.
+                        </p>
                       ) : (
                         <ul className="divide-y divide-ink/10">
                           {students.map((student) => (
@@ -584,7 +586,7 @@ export function EducatorWorkspacePage() {
                                 <span>
                                   {student.fullName}
                                   {student.attendancePercentage !== undefined && (
-                                    <span className="ml-2 text-xs font-normal text-ink/55">
+                                    <span className="ml-2 text-xs font-normal text-ink/70">
                                       {student.attendancePercentage}% asistencia histórica
                                     </span>
                                   )}
@@ -641,7 +643,7 @@ export function EducatorWorkspacePage() {
                       options={indicators.map((indicator) => ({ value: indicator.id, label: indicator.name }))}
                     />
                     {indicators.find((indicator) => indicator.id === selectedIndicatorId) !== undefined && (
-                      <p className="-mt-2 text-xs leading-5 text-ink/60">
+                      <p className="-mt-2 text-xs leading-5 text-ink/70">
                         {indicators.find((indicator) => indicator.id === selectedIndicatorId)?.description}
                       </p>
                     )}
@@ -674,7 +676,9 @@ export function EducatorWorkspacePage() {
                 <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
                   <h2 className="font-display text-2xl font-semibold text-indigo">Evaluaciones del grupo</h2>
                   {evaluations.length === 0 ? (
-                    <p className="mt-4 text-sm text-ink/65">Aún no hay evaluaciones registradas.</p>
+                    <p aria-live="polite" className="mt-4 text-sm text-ink/70" role="status">
+                      Aún no hay evaluaciones registradas.
+                    </p>
                   ) : (
                     <ul className="mt-4 divide-y divide-ink/10">
                       {evaluations.map((evaluation) => (

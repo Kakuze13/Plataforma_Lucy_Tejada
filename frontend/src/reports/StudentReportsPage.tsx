@@ -236,7 +236,7 @@ export function StudentReportsPage() {
     "w-full rounded-xl border border-ink/20 bg-white px-3 py-3 outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20";
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
       <div className="mx-auto max-w-7xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -309,11 +309,11 @@ export function StudentReportsPage() {
           </div>
         </form>
 
-        <section aria-label="Vista previa del listado" className="mt-6 overflow-hidden rounded-3xl bg-white shadow-sm">
+        <section aria-busy={isLoading} aria-label="Vista previa del listado" className="mt-6 overflow-hidden rounded-3xl bg-white shadow-sm">
           <header className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/10 px-5 py-5 sm:px-6">
             <div>
               <h2 className="font-display text-xl font-semibold text-indigo">Vista previa</h2>
-              <p className="mt-1 text-sm text-ink/60">
+              <p className="mt-1 text-sm text-ink/70">
                 {reportPage === null ? "Consulta los resultados filtrados." : `${reportPage.total} registros · página de ${reportPage.pageSize}`}
               </p>
             </div>
@@ -342,11 +342,13 @@ export function StudentReportsPage() {
             </div>
           </header>
           {error !== "" ? (
-            <p aria-live="polite" className="p-7 text-sm text-red-800" role="alert">{error}</p>
+            <p className="p-7 text-sm text-red-800" role="alert">{error}</p>
           ) : isLoading ? (
-            <p className="p-7 text-sm text-ink/65">Cargando resultados...</p>
+            <p aria-live="polite" className="p-7 text-sm text-ink/70" role="status">Cargando resultados...</p>
           ) : reportPage === null || reportPage.items.length === 0 ? (
-            <p className="p-7 text-sm text-ink/65">No hay estudiantes que coincidan con los filtros.</p>
+            <p aria-live="polite" className="p-7 text-sm text-ink/70" role="status">
+              No hay estudiantes que coincidan con los filtros.
+            </p>
           ) : (
             <>
               <div className="overflow-x-auto">
@@ -371,7 +373,7 @@ export function StudentReportsPage() {
                         <td className="px-4 py-4">{student.documentId}</td>
                         <td className="px-4 py-4">
                           <span className="block">{student.email}</span>
-                          <span className="mt-1 block text-xs text-ink/60">{student.phone}</span>
+                          <span className="mt-1 block text-xs text-ink/70">{student.phone}</span>
                         </td>
                         <td className="px-4 py-4">{student.neighborhood}</td>
                         <td className="px-4 py-4">{student.cityOfOrigin}</td>

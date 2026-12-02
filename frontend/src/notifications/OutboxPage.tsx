@@ -68,7 +68,7 @@ export function OutboxPage() {
   }, [session]);
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8">
       <div className="mx-auto max-w-5xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -82,11 +82,15 @@ export function OutboxPage() {
         </header>
         <section aria-label="Correos de credenciales" className="mt-8 space-y-4">
           {isLoading ? (
-            <p className="rounded-2xl bg-white p-6 text-sm text-ink/65">Cargando mensajes...</p>
+            <p aria-live="polite" className="rounded-2xl bg-white p-6 text-sm text-ink/70" role="status">
+              Cargando mensajes...
+            </p>
           ) : error !== "" ? (
-            <p aria-live="polite" className="rounded-2xl bg-white p-6 text-sm text-red-800" role="alert">{error}</p>
+            <p className="rounded-2xl bg-white p-6 text-sm text-red-800" role="alert">{error}</p>
           ) : messages.length === 0 ? (
-            <p className="rounded-2xl bg-white p-6 text-sm text-ink/65">Aún no hay mensajes en la bandeja.</p>
+            <p aria-live="polite" className="rounded-2xl bg-white p-6 text-sm text-ink/70" role="status">
+              Aún no hay mensajes en la bandeja.
+            </p>
           ) : messages.map((message) => (
             <article className="rounded-2xl bg-white p-6 shadow-sm" key={message.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,7 +101,7 @@ export function OutboxPage() {
                 <span className="rounded-full bg-indigo/5 px-3 py-1 text-xs font-semibold">{message.status} · {message.attempts} intento(s)</span>
               </div>
               <pre className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-cream p-4 font-sans text-sm leading-6">{message.body}</pre>
-              <p className="mt-3 text-xs text-ink/55">{new Date(message.createdAt).toLocaleString("es-CO")}</p>
+              <p className="mt-3 text-xs text-ink/70">{new Date(message.createdAt).toLocaleString("es-CO")}</p>
             </article>
           ))}
         </section>

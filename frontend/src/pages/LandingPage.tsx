@@ -4,12 +4,12 @@ import { Link } from "react-router-dom";
 const programs = [
   { name: "Artes visuales", icon: Palette, iconClass: "bg-terracotta/10 text-terracotta" },
   { name: "Danza", icon: Music2, iconClass: "bg-teal/10 text-teal" },
-  { name: "Teatro", icon: Theater, iconClass: "bg-amber/10 text-amber" }
+  { name: "Teatro", icon: Theater, iconClass: "bg-amber/10 text-amber-accessible" }
 ];
 
 export default function App() {
   return (
-    <main className="min-h-screen bg-cream text-ink">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream text-ink">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
         <Link className="flex items-center gap-3" to="/" aria-label="Centro Cultural Lucy Tejada, inicio">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo text-lg font-bold text-white">
@@ -58,10 +58,10 @@ export default function App() {
             El arte también es una forma de encontrarnos.
           </h2>
           <div className="relative mt-10 grid grid-cols-2 gap-3">
-            <div className="h-28 rounded-2xl bg-teal sm:h-36" />
-            <div className="mt-8 h-28 rounded-2xl bg-terracotta sm:h-36" />
-            <div className="-mt-8 h-28 rounded-2xl bg-amber sm:h-36" />
-            <div className="h-28 rounded-2xl border border-white/30 bg-white/10 sm:h-36" />
+            <div aria-hidden="true" className="h-28 rounded-2xl bg-teal sm:h-36" />
+            <div aria-hidden="true" className="mt-8 h-28 rounded-2xl bg-terracotta sm:h-36" />
+            <div aria-hidden="true" className="-mt-8 h-28 rounded-2xl bg-amber sm:h-36" />
+            <div aria-hidden="true" className="h-28 rounded-2xl border border-white/30 bg-white/10 sm:h-36" />
           </div>
         </div>
       </section>
@@ -89,10 +89,6 @@ export default function App() {
         </div>
       </section>
 
-      <footer className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-8 text-sm text-ink/65 sm:flex-row sm:justify-between lg:px-10">
-        <span>Centro Cultural Lucy Tejada · Pereira, Colombia</span>
-        <span>Una plataforma para aprender y crear en comunidad.</span>
-      </footer>
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { EducatorWorkspacePage } from "./attendance/EducatorWorkspacePage";
 import { StudentPortalPage } from "./academic/StudentPortalPage";
 import { StudentReportsPage } from "./reports/StudentReportsPage";
 import LandingPage from "./pages/LandingPage";
+import { PrivacyNoticePage, TermsOfUsePage } from "./legal/LegalPages";
 
 const DashboardPage = lazy(() =>
   import("./dashboards/DashboardPage").then((module) => ({ default: module.DashboardPage }))
@@ -33,7 +34,7 @@ function SessionHome() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-6 text-ink">
+    <main id="main-content" tabIndex={-1} className="flex min-h-screen items-center justify-center bg-cream px-6 text-ink">
       <section className="w-full max-w-xl rounded-3xl bg-white p-8 shadow-lg shadow-indigo/10 sm:p-10">
         <p className="text-sm font-bold uppercase tracking-[0.16em] text-terracotta">
           Centro Cultural Lucy Tejada
@@ -94,6 +95,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/privacidad" element={<PrivacyNoticePage />} />
+      <Route path="/terminos" element={<TermsOfUsePage />} />
       <Route
         path="/login"
         element={
@@ -181,7 +184,13 @@ function AppRoutes() {
           ) : session.user.mustChangePassword ? (
             <Navigate to="/cambiar-clave" replace />
           ) : session.user.role === "ADMINISTRATIVO" ? (
-            <Suspense fallback={<p className="p-8 text-sm text-ink/65">Cargando dashboards...</p>}>
+            <Suspense
+              fallback={
+                <main id="main-content" tabIndex={-1} aria-busy="true" className="min-h-screen bg-cream p-8 text-ink">
+                  <p aria-live="polite" className="text-sm text-ink/70" role="status">Cargando dashboards...</p>
+                </main>
+              }
+            >
               <DashboardPage />
             </Suspense>
           ) : (
@@ -220,11 +229,35 @@ function AppRoutes() {
   );
 }
 
+function SiteFooter() {
+  return (
+    <footer className="border-t border-ink/10 bg-white px-6 py-6 text-sm text-ink/70">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p>Centro Cultural Lucy Tejada · Pereira, Colombia</p>
+        <nav aria-label="Información legal" className="flex flex-wrap gap-x-6 gap-y-3">
+          <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/privacidad">
+            Aviso de privacidad
+          </Link>
+          <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/terminos">
+            Términos de uso
+          </Link>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
+        <div className="flex min-h-screen flex-col">
+          <div className="flex-1">
+            <AppRoutes />
+          </div>
+          <SiteFooter />
+        </div>
       </BrowserRouter>
     </AuthProvider>
   );

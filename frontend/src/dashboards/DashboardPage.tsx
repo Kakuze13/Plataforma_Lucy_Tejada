@@ -174,7 +174,7 @@ const emptyFilters: DashboardFilters = {
   to: ""
 };
 
-const chartColors = ["#2b2d6e", "#e4572e", "#f2b134", "#1b998b", "#7580b6", "#bc6d53"];
+const chartColors = ["#2b2d6e", "#b6381b", "#925f00", "#08796e", "#626d9e", "#a64e31"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -481,7 +481,7 @@ export function DashboardPage() {
   const attendance = dashboard?.attendance;
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
       <div className="mx-auto max-w-7xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -570,14 +570,16 @@ export function DashboardPage() {
         </form>
 
         {error !== "" && (
-          <p aria-live="polite" className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+          <p className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
             {error}
           </p>
         )}
         {isLoading ? (
-          <p className="mt-8 rounded-3xl bg-white p-8 text-sm text-ink/65">Cargando indicadores...</p>
+          <p aria-live="polite" className="mt-8 rounded-3xl bg-white p-8 text-sm text-ink/70" role="status">
+            Cargando indicadores...
+          </p>
         ) : dashboard === null ? (
-          <p className="mt-8 rounded-3xl bg-white p-8 text-sm text-ink/65">
+          <p aria-live="polite" className="mt-8 rounded-3xl bg-white p-8 text-sm text-ink/70" role="status">
             Los demás módulos de la plataforma siguen disponibles mientras se recupera el dashboard.
           </p>
         ) : (
@@ -977,7 +979,7 @@ function KpiCard({
         <span className="rounded-full bg-indigo/5 p-2 text-indigo">{icon}</span>
       </div>
       <p className="mt-4 font-display text-3xl font-semibold text-indigo">{value}</p>
-      <p className="mt-1 text-sm text-ink/60">{detail}</p>
+      <p className="mt-1 text-sm text-ink/70">{detail}</p>
     </article>
   );
 }
@@ -994,7 +996,7 @@ function ChartPanel({
   return (
     <article className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
       <h3 className="font-display text-lg font-semibold text-indigo">{title}</h3>
-      <p className="mt-1 text-sm text-ink/60">{description}</p>
+      <p className="mt-1 text-sm text-ink/70">{description}</p>
       <div className="mt-4">{children}</div>
     </article>
   );
@@ -1047,7 +1049,7 @@ function HorizontalBarChart({
 
 function ChartEmpty() {
   return (
-    <div className="flex h-64 items-center justify-center rounded-2xl bg-cream text-center text-sm text-ink/60">
+    <div aria-live="polite" className="flex h-64 items-center justify-center rounded-2xl bg-cream text-center text-sm text-ink/70" role="status">
       No hay datos para los filtros seleccionados.
     </div>
   );
@@ -1063,7 +1065,7 @@ function DropoutPeriodCard({
   return (
     <article className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
       <h3 className="font-display text-lg font-semibold text-indigo">{label}</h3>
-      <p className="mt-1 text-sm text-ink/60">{period.from} a {period.to}</p>
+      <p className="mt-1 text-sm text-ink/70">{period.from} a {period.to}</p>
       <div className="mt-5 grid grid-cols-2 gap-4">
         <MetricValue label="Matrículas con deserción" value={period.dropoutCount} />
         <MetricValue
@@ -1083,7 +1085,7 @@ function DropoutPeriodCard({
 function MetricValue({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
-      <p className="text-sm text-ink/60">{label}</p>
+      <p className="text-sm text-ink/70">{label}</p>
       <p className="mt-1 font-semibold text-indigo">{value}</p>
     </div>
   );

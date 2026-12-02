@@ -30,7 +30,7 @@ export function ChangePasswordPage({ onPasswordChanged }: { onPasswordChanged: (
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-5 py-10 text-ink">
+    <main id="main-content" tabIndex={-1} className="flex min-h-screen items-center justify-center bg-cream px-5 py-10 text-ink">
       <section className="w-full max-w-md rounded-3xl bg-white p-7 shadow-xl shadow-indigo/10 sm:p-9">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber/20 text-indigo">
           <KeyRound size={22} aria-hidden="true" />
@@ -58,6 +58,7 @@ export function ChangePasswordPage({ onPasswordChanged }: { onPasswordChanged: (
             <label className="mb-2 block text-sm font-semibold" htmlFor="new-password">Clave nueva</label>
             <input
               autoComplete="new-password"
+              aria-describedby="new-password-guidance"
               className="w-full rounded-xl border border-ink/20 px-4 py-3 outline-none transition focus:border-indigo focus:ring-2 focus:ring-indigo/20"
               id="new-password"
               onChange={(event) => setNewPassword(event.target.value)}
@@ -65,7 +66,7 @@ export function ChangePasswordPage({ onPasswordChanged }: { onPasswordChanged: (
               type="password"
               value={newPassword}
             />
-            <p className="mt-2 text-xs leading-5 text-ink/65">
+            <p className="mt-2 text-xs leading-5 text-ink/65" id="new-password-guidance">
               Mínimo 10 caracteres, con una mayúscula, un número y un carácter especial.
             </p>
           </div>
@@ -82,7 +83,7 @@ export function ChangePasswordPage({ onPasswordChanged }: { onPasswordChanged: (
             />
           </div>
           {error !== "" && (
-            <p aria-live="polite" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
               {error}
             </p>
           )}

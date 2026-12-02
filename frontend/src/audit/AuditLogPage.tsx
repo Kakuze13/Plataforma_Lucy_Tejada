@@ -139,7 +139,7 @@ export function AuditLogPage() {
   }
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
       <div className="mx-auto max-w-7xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -199,13 +199,15 @@ export function AuditLogPage() {
           </button>
         </form>
 
-        <section aria-label="Eventos de auditoría" className="mt-6 overflow-hidden rounded-3xl bg-white shadow-sm">
+        <section aria-busy={isLoading} aria-label="Eventos de auditoría" className="mt-6 overflow-hidden rounded-3xl bg-white shadow-sm">
           {isLoading ? (
-            <p className="p-8 text-sm text-ink/65">Cargando eventos...</p>
+            <p aria-live="polite" className="p-8 text-sm text-ink/70" role="status">Cargando eventos...</p>
           ) : error !== "" ? (
-            <p aria-live="polite" className="p-8 text-sm text-red-800" role="alert">{error}</p>
+            <p className="p-8 text-sm text-red-800" role="alert">{error}</p>
           ) : page === null || page.items.length === 0 ? (
-            <p className="p-8 text-sm text-ink/65">No hay eventos que coincidan con los filtros.</p>
+            <p aria-live="polite" className="p-8 text-sm text-ink/70" role="status">
+              No hay eventos que coincidan con los filtros.
+            </p>
           ) : (
             <>
               <div className="overflow-x-auto">

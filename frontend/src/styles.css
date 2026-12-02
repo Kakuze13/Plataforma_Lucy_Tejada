@@ -2,9 +2,10 @@
 
 @theme {
   --color-indigo: #2b2d6e;
-  --color-terracotta: #e4572e;
+  --color-terracotta: #b6381b;
   --color-amber: #f2b134;
-  --color-teal: #1b998b;
+  --color-amber-accessible: #805500;
+  --color-teal: #08796e;
   --color-cream: #faf7f2;
   --color-ink: #1f2233;
   --font-display: "Georgia", "Times New Roman", serif;
@@ -26,4 +27,48 @@ html {
 body {
   min-width: 320px;
   margin: 0;
+}
+
+input:not([type="checkbox"]),
+select,
+textarea {
+  border-color: #747783;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-indigo);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 1rem;
+  left: 1rem;
+  transform: translateY(-200%);
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0.75rem 1rem;
+  color: var(--color-indigo);
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgb(31 34 51 / 18%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

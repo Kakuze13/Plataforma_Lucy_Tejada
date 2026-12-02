@@ -160,7 +160,7 @@ export function StudentRegistrationPage() {
     "w-full rounded-xl border border-ink/20 bg-white px-3 py-3 outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20";
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8">
       <div className="mx-auto max-w-4xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -173,7 +173,11 @@ export function StudentRegistrationPage() {
           </p>
         </header>
 
-        <form className="mt-8 grid gap-5 rounded-3xl bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-8" onSubmit={submitRegistration}>
+        <form
+          aria-busy={isLoadingGroups || isSubmitting}
+          className="mt-8 grid gap-5 rounded-3xl bg-white p-5 shadow-sm sm:grid-cols-2 sm:p-8"
+          onSubmit={submitRegistration}
+        >
           <div className="sm:col-span-2">
             <label className="mb-2 block text-sm font-semibold" htmlFor="enrollment-group">Programa y grupo</label>
             <select
@@ -190,8 +194,16 @@ export function StudentRegistrationPage() {
                 </option>
               ))}
             </select>
-            {!isLoadingGroups && groups.length === 0 && (
-              <p className="mt-2 text-sm text-terracotta">No hay grupos activos con cupos disponibles.</p>
+            {isLoadingGroups ? (
+              <p aria-live="polite" className="mt-2 text-sm text-ink/70" role="status">Cargando grupos disponibles...</p>
+            ) : groups.length === 0 ? (
+              <p aria-live="polite" className="mt-2 text-sm text-terracotta" role="status">
+                No hay grupos activos con cupos disponibles.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-ink/70">
+                {groups.length} grupos con cupos disponibles.
+              </p>
             )}
           </div>
           <Field id="student-full-name" label="Nombre completo" value={form.fullName} onChange={(value) => updateField("fullName", value)} />
@@ -213,23 +225,50 @@ export function StudentRegistrationPage() {
             </select>
           </div>
           {isMinor && (
-            <Field id="student-guardian" label="Nombre del acudiente" value={form.guardianName} onChange={(value) => updateField("guardianName", value)} />
+            <Field
+              id="student-guardian"
+              label="Nombre del acudiente"
+              onChange={(value) => updateField("guardianName", value)}
+              required
+              value={form.guardianName}
+            />
           )}
-          <label className="flex items-start gap-3 text-sm leading-6 sm:col-span-2">
+          <label className="flex items-start gap-3 text-sm leading-6 sm:col-span-2" htmlFor="privacy-consent">
             <input
               checked={form.privacyConsent}
               className="mt-1 size-4 accent-indigo"
+              aria-describedby="privacy-consent-description"
+              id="privacy-consent"
               onChange={(event) => updateField("privacyConsent", event.target.checked)}
               required
               type="checkbox"
             />
-            <span>
+            <span id="privacy-consent-description">
               {isMinor
-                ? "El acudiente autoriza el tratamiento de los datos personales del menor para gestionar su matrícula y participación."
-                : "El estudiante autoriza el tratamiento de sus datos personales para gestionar su matrícula y participación."}
+                ? "Confirmo que el acudiente autorizó el tratamiento de los datos personales del menor para gestionar su matrícula y participación."
+                : "Confirmo que el estudiante autorizó el tratamiento de sus datos personales para gestionar su matrícula y participación."}{" "}
+              Consulta el{" "}
+              <Link
+                className="font-semibold text-indigo underline underline-offset-4"
+                rel="noreferrer"
+                target="_blank"
+                to="/privacidad"
+              >
+                aviso de privacidad (se abre en una pestaña nueva)
+              </Link>{" "}
+              y los{" "}
+              <Link
+                className="font-semibold text-indigo underline underline-offset-4"
+                rel="noreferrer"
+                target="_blank"
+                to="/terminos"
+              >
+                términos de uso (se abre en una pestaña nueva)
+              </Link>
+              .
             </span>
           </label>
-          {error !== "" && <p aria-live="polite" className="text-sm text-red-800 sm:col-span-2" role="alert">{error}</p>}
+          {error !== "" && <p className="text-sm text-red-800 sm:col-span-2" role="alert">{error}</p>}
           {result !== null && (
             <p aria-live="polite" className="rounded-2xl bg-teal/10 p-4 text-sm leading-6 text-ink sm:col-span-2" role="status">
               Matrícula registrada. El correo de credenciales {result.notificationStatus === "SENT" ? "fue enviado." : "quedó pendiente y se reintentará."}
@@ -253,13 +292,15 @@ function Field({
   label,
   value,
   onChange,
-  type = "text"
+  type = "text",
+  required = true
 }: {
   id: string;
   label: string;
   value: string;
   onChange(value: string): void;
   type?: "text" | "date" | "email" | "tel";
+  required?: boolean;
 }) {
   return (
     <div>
@@ -268,7 +309,7 @@ function Field({
         className="w-full rounded-xl border border-ink/20 px-3 py-3 outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20"
         id={id}
         onChange={(event) => onChange(event.target.value)}
-        required
+        required={required}
         type={type}
         value={value}
       />

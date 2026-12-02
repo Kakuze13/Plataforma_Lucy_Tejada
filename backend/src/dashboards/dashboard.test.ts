@@ -378,6 +378,7 @@ describe("administrative dashboards", () => {
     expect(unavailable.body.error).toMatch(/indicadores no están disponibles/i);
     expect(logError).toHaveBeenCalledOnce();
     expect(health.status).toBe(200);
+    expect(health.body).toEqual({ status: "ok" });
   });
 });
 

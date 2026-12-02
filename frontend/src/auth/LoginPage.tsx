@@ -26,7 +26,7 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-5 py-10 text-ink">
+    <main id="main-content" tabIndex={-1} className="flex min-h-screen items-center justify-center bg-cream px-5 py-10 text-ink">
       <section className="w-full max-w-md rounded-3xl bg-white p-7 shadow-xl shadow-indigo/10 sm:p-9">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -65,7 +65,7 @@ export function LoginPage() {
             />
           </div>
           {error !== "" && (
-            <p aria-live="polite" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
               {error}
             </p>
           )}

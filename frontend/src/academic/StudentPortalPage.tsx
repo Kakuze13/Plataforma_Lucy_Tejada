@@ -224,7 +224,7 @@ export function StudentPortalPage() {
   }
 
   return (
-    <main className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-cream px-5 py-8 text-ink sm:px-8 lg:px-10">
       <div className="mx-auto max-w-6xl">
         <Link className="inline-flex items-center gap-2 text-sm font-semibold text-indigo/75 hover:text-indigo" to="/inicio">
           <ArrowLeft size={16} aria-hidden="true" /> Volver al inicio
@@ -237,10 +237,12 @@ export function StudentPortalPage() {
           </p>
         </header>
 
-        {error !== "" && <p aria-live="polite" className="mt-6 rounded-2xl bg-white p-4 text-sm text-red-800" role="alert">{error}</p>}
+        {error !== "" && <p className="mt-6 rounded-2xl bg-white p-4 text-sm text-red-800" role="alert">{error}</p>}
         {notice !== "" && <p aria-live="polite" className="mt-6 rounded-2xl bg-teal/10 p-4 text-sm" role="status">{notice}</p>}
         {isLoading ? (
-          <p className="mt-8 rounded-3xl bg-white p-7 text-sm text-ink/65">Cargando tu información académica...</p>
+          <p aria-live="polite" className="mt-8 rounded-3xl bg-white p-7 text-sm text-ink/70" role="status">
+            Cargando tu información académica...
+          </p>
         ) : progress !== null ? (
           <>
             <section className="mt-7 rounded-3xl bg-white p-6 shadow-sm sm:p-8">
@@ -266,10 +268,10 @@ export function StudentPortalPage() {
                   <p className="text-sm font-bold uppercase tracking-[0.14em] text-terracotta">Formación</p>
                   <h2 className="mt-1 font-display text-2xl font-semibold text-indigo">Mi matrícula</h2>
                 </div>
-                <span className="text-sm text-ink/60">{progress.enrollments.length} activa(s)</span>
+                <span className="text-sm text-ink/70">{progress.enrollments.length} activa(s)</span>
               </div>
               {progress.enrollments.length === 0 ? (
-                <p className="mt-4 rounded-3xl bg-white p-7 text-sm text-ink/65">
+                <p aria-live="polite" className="mt-4 rounded-3xl bg-white p-7 text-sm text-ink/70" role="status">
                   No tienes matrículas activas en este momento. Contacta al Centro Cultural para recibir orientación.
                 </p>
               ) : (
@@ -297,7 +299,7 @@ export function StudentPortalPage() {
                           <div className="flex items-center justify-between gap-4">
                             <div>
                               <p className="text-sm font-semibold text-ink/70">Asistencia</p>
-                              <p className="mt-1 text-sm text-ink/55">Las sesiones excusadas no se cuentan como ausencia.</p>
+                              <p className="mt-1 text-sm text-ink/70">Las sesiones excusadas no se cuentan como ausencia.</p>
                             </div>
                             <span className="font-display text-3xl font-semibold text-indigo">{enrollment.attendancePercentage}%</span>
                           </div>
@@ -325,12 +327,12 @@ export function StudentPortalPage() {
                                   <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div>
                                       <p className="font-semibold text-indigo">{evaluation.indicatorName}</p>
-                                      <p className="mt-1 text-xs leading-5 text-ink/60">{evaluation.indicatorDescription}</p>
+                                      <p className="mt-1 text-xs leading-5 text-ink/70">{evaluation.indicatorDescription}</p>
                                     </div>
                                     <span className="rounded-full bg-teal/15 px-3 py-1 text-xs font-semibold text-ink">{evaluation.levelName}</span>
                                   </div>
                                   {evaluation.comment !== "" && <p className="mt-3 text-sm leading-6 text-ink/75">{evaluation.comment}</p>}
-                                  <p className="mt-3 text-xs text-ink/50">{new Date(evaluation.createdAt).toLocaleDateString("es-CO")}</p>
+                                  <p className="mt-3 text-xs text-ink/70">{new Date(evaluation.createdAt).toLocaleDateString("es-CO")}</p>
                                 </li>
                               ))}
                             </ul>
@@ -356,7 +358,7 @@ export function StudentPortalPage() {
                 <ContactField id="contact-email" label="Correo electrónico" type="email" value={contact.email} onChange={(value) => updateContact("email", value)} />
                 <ContactField id="contact-address" label="Dirección" value={contact.address} onChange={(value) => updateContact("address", value)} />
                 <ContactField id="contact-neighborhood" label="Barrio" value={contact.neighborhood} onChange={(value) => updateContact("neighborhood", value)} />
-                <p className="text-xs leading-5 text-ink/55 sm:col-span-2">
+                <p className="text-xs leading-5 text-ink/70 sm:col-span-2">
                   Al actualizar el correo, también cambiará el correo que puedes usar para iniciar sesión. Tus datos académicos y personales no se modifican.
                 </p>
                 <button
@@ -370,7 +372,7 @@ export function StudentPortalPage() {
             </section>
           </>
         ) : (
-          <p className="mt-8 rounded-3xl bg-white p-7 text-sm text-ink/65">
+          <p aria-live="polite" className="mt-8 rounded-3xl bg-white p-7 text-sm text-ink/70" role="status">
             No se pudo cargar tu perfil académico.
           </p>
         )}
