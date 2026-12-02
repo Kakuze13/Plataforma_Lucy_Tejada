@@ -1,0 +1,6 @@
+export class AttendanceError extends Error {
+  constructor(message: string, readonly statusCode: 400 | 404 | 409) {
+    super(message);
+    this.name = "AttendanceError";
+  }
+}

@@ -17,12 +17,24 @@ import { createNotificationRouter, type OutboxReader } from "./notifications/not
 import { createStudentRouter } from "./students/student-routes.js";
 import type { StudentService } from "./students/student-service.js";
 import { createGroupRouter, type EnrollmentGroupReader } from "./groups/group-routes.js";
+import { AttendanceError } from "./attendance/attendance-errors.js";
+import { createEducatorRouter } from "./attendance/educator-routes.js";
+import type { AttendanceService } from "./attendance/attendance-service.js";
+import { EvaluationError } from "./evaluations/evaluation-errors.js";
+import type { EvaluationService } from "./evaluations/evaluation-service.js";
+import type { ResourceAccessMiddleware } from "./auth/resource-access-middleware.js";
 
 export interface Phase4Dependencies {
   studentService: StudentService;
   enrollmentService: EnrollmentService;
   outbox: OutboxReader;
   groups: EnrollmentGroupReader;
+}
+
+export interface Phase5Dependencies {
+  attendanceService: AttendanceService;
+  evaluationService: EvaluationService;
+  resourceAccess: ResourceAccessMiddleware;
 }
 
 export function createApp(
@@ -32,7 +44,8 @@ export function createApp(
   auditService: AuditLogger,
   auditReader: AuditReader,
   phase4?: Phase4Dependencies,
-  environment: NodeJS.ProcessEnv = process.env
+  environment: NodeJS.ProcessEnv = process.env,
+  phase5?: Phase5Dependencies
 ): express.Express {
   const app = express();
   app.disable("x-powered-by");
@@ -79,6 +92,20 @@ export function createApp(
       );
     }
   }
+  if (phase5 !== undefined) {
+    const jwtAuth = new JwtAuthMiddleware(tokenProvider);
+    app.use(
+      "/api/educator",
+      jwtAuth.handle,
+      new RoleAuthorizationMiddleware().authorize("EDUCADOR"),
+      createEducatorRouter(
+        phase5.attendanceService,
+        phase5.evaluationService,
+        phase5.resourceAccess,
+        auditService
+      )
+    );
+  }
 
   const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
     void _next;
@@ -87,7 +114,9 @@ export function createApp(
       error instanceof PasswordPolicyError ||
       error instanceof AuditFilterError ||
       error instanceof EnrollmentError ||
-      error instanceof StudentRegistrationError
+      error instanceof StudentRegistrationError ||
+      error instanceof AttendanceError ||
+      error instanceof EvaluationError
     ) {
       response.status(error.statusCode).json({ error: error.message });
       return;

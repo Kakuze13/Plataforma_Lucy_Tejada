@@ -25,3 +25,9 @@
 
 - La consulta administrativa de auditoría filtra por tipo de evento, entidad, usuario y rango de fechas, con páginas de 20 registros.
 - La cola de auditoría reside en memoria del proceso; si la base de datos falla, los eventos permanecen en cola y se reintentan cada segundo. Un cierre inesperado del proceso puede perder eventos que aún no se hayan persistido.
+
+## Fase 5
+
+- La asistencia se registra de forma explícita al guardar: cada estudiante activo del grupo queda presente salvo que se envíe como excepción ausente o excusado. Las correcciones reemplazan el estado de toda la lista de esa sesión.
+- El porcentaje de asistencia se calcula como presentes / (presentes + ausentes); las sesiones excusadas no forman parte del denominador. Si no existen sesiones contabilizables, el porcentaje es 0%.
+- Los educadores solo consultan y modifican grupos activos que tengan asignados; los indicadores se limitan al programa de su grupo y los niveles provienen del catálogo común.

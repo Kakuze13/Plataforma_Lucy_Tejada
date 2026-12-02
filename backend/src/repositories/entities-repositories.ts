@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import {
   type AttendanceRecordEntity,
+  type AttendanceStatus,
   type AuditLogEntity,
   type ClassSessionEntity,
   type EducatorEntity,
@@ -26,6 +27,7 @@ import {
   type RepositoryRow
 } from "./base-repository.js";
 import { EnrollmentError } from "../enrollment/enrollment-errors.js";
+import { AttendanceError } from "../attendance/attendance-errors.js";
 
 const userRoles = ["ESTUDIANTE", "EDUCADOR", "ADMINISTRATIVO"] as const;
 const enrollmentStatuses = ["ACTIVA", "RETIRADA"] as const;
@@ -253,13 +255,28 @@ export class GroupRepository extends BaseRepository<GroupEntity> {
     const row = this.database
       .prepare<[string], RepositoryRow>(
         "SELECT educators.user_id AS educator_user_id FROM groups " +
-          "JOIN educators ON educators.id = groups.educator_id WHERE groups.id = ?"
+          "JOIN educators ON educators.id = groups.educator_id " +
+          "JOIN programs ON programs.id = groups.program_id " +
+          "WHERE groups.id = ? AND groups.active = 1 AND programs.active = 1"
       )
       .get(groupId);
     if (row === undefined) {
       return undefined;
     }
     return stringValue(row, "educator_user_id");
+  }
+
+  findAssignedToEducator(userId: string): Array<GroupEntity & { programName: string }> {
+    return this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT groups.*, programs.name AS program_name FROM groups " +
+          "JOIN educators ON educators.id = groups.educator_id " +
+          "JOIN programs ON programs.id = groups.program_id " +
+          "WHERE educators.user_id = ? AND groups.active = 1 AND programs.active = 1 " +
+          "ORDER BY programs.name, groups.name"
+      )
+      .all(userId)
+      .map((row) => ({ ...groupFromRow(row), programName: stringValue(row, "program_name") }));
   }
 
   findByProgramId(programId: string, limit = 50, offset = 0): GroupEntity[] {
@@ -340,6 +357,27 @@ export class EnrollmentRepository extends BaseRepository<EnrollmentEntity> {
       )
       .all(groupId, limit, offset)
       .map((row) => this.mapRow(row));
+  }
+
+  findActiveRosterByGroupId(groupId: string): Array<{
+    enrollmentId: string;
+    studentId: string;
+    fullName: string;
+  }> {
+    return this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT enrollments.id AS enrollment_id, students.id AS student_id, " +
+          "students.full_name FROM enrollments " +
+          "JOIN students ON students.id = enrollments.student_id " +
+          "WHERE enrollments.group_id = ? AND enrollments.status = 'ACTIVA' " +
+          "ORDER BY students.full_name, students.id"
+      )
+      .all(groupId)
+      .map((row) => ({
+        enrollmentId: stringValue(row, "enrollment_id"),
+        studentId: stringValue(row, "student_id"),
+        fullName: stringValue(row, "full_name")
+      }));
   }
 
   assignGroupWithCapacity(studentId: string, groupId: string): EnrollmentEntity {
@@ -489,6 +527,42 @@ export class ClassSessionRepository extends BaseRepository<ClassSessionEntity> {
       .all(groupId, from, to)
       .map((row) => this.mapRow(row));
   }
+
+  findByGroupId(groupId: string, limit = 100): ClassSessionEntity[] {
+    this.validatePagination(limit, 0);
+    return this.database
+      .prepare<[string, number], RepositoryRow>(
+        "SELECT * FROM class_sessions WHERE group_id = ? ORDER BY date DESC LIMIT ?"
+      )
+      .all(groupId, limit)
+      .map((row) => this.mapRow(row));
+  }
+
+  findByGroupAndDate(groupId: string, date: string): ClassSessionEntity | undefined {
+    const row = this.database
+      .prepare<[string, string], RepositoryRow>(
+        "SELECT * FROM class_sessions WHERE group_id = ? AND date = ?"
+      )
+      .get(groupId, date);
+    return row === undefined ? undefined : this.mapRow(row);
+  }
+
+  createForGroup(groupId: string, date: string): ClassSessionEntity {
+    const transaction = this.database.transaction(() => {
+      this.database
+        .prepare<[string, string, string]>(
+          "INSERT INTO class_sessions (id, group_id, date) VALUES (?, ?, ?) " +
+            "ON CONFLICT(group_id, date) DO NOTHING"
+        )
+        .run(randomUUID(), groupId, date);
+      const session = this.findByGroupAndDate(groupId, date);
+      if (session === undefined) {
+        throw new Error("No fue posible crear la sesión de clase.");
+      }
+      return session;
+    });
+    return transaction.immediate();
+  }
 }
 
 function attendanceFromRow(row: RepositoryRow): AttendanceRecordEntity {
@@ -525,6 +599,144 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecordE
       .all(sessionId, limit, offset)
       .map((row) => this.mapRow(row));
   }
+
+  findRosterForSession(sessionId: string): Array<{
+    enrollmentId: string;
+    studentId: string;
+    fullName: string;
+    status: AttendanceStatus;
+  }> {
+    return this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT enrollments.id AS enrollment_id, students.id AS student_id, students.full_name, " +
+          "COALESCE(attendance_records.status, 'PRESENTE') AS attendance_status " +
+          "FROM class_sessions " +
+          "JOIN enrollments ON enrollments.group_id = class_sessions.group_id " +
+          "AND enrollments.status = 'ACTIVA' " +
+          "JOIN students ON students.id = enrollments.student_id " +
+          "LEFT JOIN attendance_records ON attendance_records.session_id = class_sessions.id " +
+          "AND attendance_records.enrollment_id = enrollments.id " +
+          "WHERE class_sessions.id = ? ORDER BY students.full_name, students.id"
+      )
+      .all(sessionId)
+      .map((row) => ({
+        enrollmentId: stringValue(row, "enrollment_id"),
+        studentId: stringValue(row, "student_id"),
+        fullName: stringValue(row, "full_name"),
+        status: enumValue(row, "attendance_status", attendanceStatuses)
+      }));
+  }
+
+  saveBulkForSession(
+    sessionId: string,
+    exceptions: ReadonlyMap<string, AttendanceStatus>,
+    updatedAt: string
+  ): Array<{
+    enrollmentId: string;
+    studentId: string;
+    fullName: string;
+    status: AttendanceStatus;
+  }> {
+    const transaction = this.database.transaction(() => {
+      const session = this.database
+        .prepare<[string], { id: string }>("SELECT id FROM class_sessions WHERE id = ?")
+        .get(sessionId);
+      if (session === undefined) {
+        throw new AttendanceError("No se encontró la sesión de clase.", 404);
+      }
+
+      const roster = this.findRosterForSession(sessionId);
+      const activeEnrollmentIds = new Set(roster.map((student) => student.enrollmentId));
+      for (const enrollmentId of exceptions.keys()) {
+        if (!activeEnrollmentIds.has(enrollmentId)) {
+          throw new AttendanceError("La lista incluye un estudiante que no pertenece a esta sesión.", 409);
+        }
+      }
+
+      const saveAttendance = this.database.prepare<
+        [string, string, string, AttendanceStatus, string]
+      >(
+        "INSERT INTO attendance_records (id, session_id, enrollment_id, status, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?) ON CONFLICT(session_id, enrollment_id) DO UPDATE SET " +
+          "status = excluded.status, updated_at = excluded.updated_at"
+      );
+      for (const student of roster) {
+        saveAttendance.run(
+          randomUUID(),
+          sessionId,
+          student.enrollmentId,
+          exceptions.get(student.enrollmentId) ?? "PRESENTE",
+          updatedAt
+        );
+      }
+      return this.findRosterForSession(sessionId);
+    });
+    return transaction.immediate();
+  }
+
+  calculatePercentage(enrollmentId: string): number {
+    const counts = this.database
+      .prepare<[string], { present: number; absent: number }>(
+        "SELECT " +
+          "SUM(CASE WHEN status = 'PRESENTE' THEN 1 ELSE 0 END) AS present, " +
+          "SUM(CASE WHEN status = 'AUSENTE' THEN 1 ELSE 0 END) AS absent " +
+          "FROM attendance_records WHERE enrollment_id = ?"
+      )
+      .get(enrollmentId);
+    const present = counts?.present ?? 0;
+    const absent = counts?.absent ?? 0;
+    const countedSessions = present + absent;
+    return countedSessions === 0 ? 0 : Math.round((present / countedSessions) * 100);
+  }
+
+  generateGroupSummary(
+    groupId: string,
+    from: string,
+    to: string
+  ): {
+    groupId: string;
+    from: string;
+    to: string;
+    totalSessions: number;
+    present: number;
+    absent: number;
+    excused: number;
+    attendancePercentage: number;
+  } {
+    if (from > to) {
+      throw new RangeError("La fecha inicial debe ser anterior o igual a la fecha final.");
+    }
+    const summary = this.database
+      .prepare<[string, string, string], {
+        total_sessions: number;
+        present: number | null;
+        absent: number | null;
+        excused: number | null;
+      }>(
+        "SELECT COUNT(DISTINCT class_sessions.id) AS total_sessions, " +
+          "SUM(CASE WHEN attendance_records.status = 'PRESENTE' THEN 1 ELSE 0 END) AS present, " +
+          "SUM(CASE WHEN attendance_records.status = 'AUSENTE' THEN 1 ELSE 0 END) AS absent, " +
+          "SUM(CASE WHEN attendance_records.status = 'EXCUSADO' THEN 1 ELSE 0 END) AS excused " +
+          "FROM class_sessions LEFT JOIN attendance_records " +
+          "ON attendance_records.session_id = class_sessions.id " +
+          "WHERE class_sessions.group_id = ? AND class_sessions.date >= ? AND class_sessions.date <= ?"
+      )
+      .get(groupId, from, to);
+    const present = summary?.present ?? 0;
+    const absent = summary?.absent ?? 0;
+    const countedSessions = present + absent;
+    return {
+      groupId,
+      from,
+      to,
+      totalSessions: summary?.total_sessions ?? 0,
+      present,
+      absent,
+      excused: summary?.excused ?? 0,
+      attendancePercentage:
+        countedSessions === 0 ? 0 : Math.round((present / countedSessions) * 100)
+    };
+  }
 }
 
 function indicatorFromRow(row: RepositoryRow): IndicatorEntity {
@@ -549,6 +761,15 @@ export class IndicatorRepository extends BaseRepository<IndicatorEntity> {
   constructor(database: Database.Database) {
     super(database, "indicators", indicatorFromRow, indicatorToRow);
   }
+
+  findForProgram(programId: string): IndicatorEntity[] {
+    return this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT * FROM indicators WHERE program_id IS NULL OR program_id = ? ORDER BY name"
+      )
+      .all(programId)
+      .map((row) => this.mapRow(row));
+  }
 }
 
 function evaluationLevelFromRow(row: RepositoryRow): EvaluationLevelEntity {
@@ -566,6 +787,13 @@ function evaluationLevelToRow(entity: EvaluationLevelEntity): RepositoryRecord {
 export class EvaluationLevelRepository extends BaseRepository<EvaluationLevelEntity> {
   constructor(database: Database.Database) {
     super(database, "evaluation_levels", evaluationLevelFromRow, evaluationLevelToRow);
+  }
+
+  findOrdered(): EvaluationLevelEntity[] {
+    return this.database
+      .prepare<[], RepositoryRow>('SELECT * FROM evaluation_levels ORDER BY "order", id')
+      .all()
+      .map((row) => this.mapRow(row));
   }
 }
 
@@ -596,6 +824,53 @@ function evaluationToRow(entity: EvaluationEntity): RepositoryRecord {
 export class EvaluationRepository extends BaseRepository<EvaluationEntity> {
   constructor(database: Database.Database) {
     super(database, "evaluations", evaluationFromRow, evaluationToRow);
+  }
+
+  findByGroup(groupId: string): Array<EvaluationEntity & {
+    studentName: string;
+    indicatorName: string;
+    levelName: string;
+  }> {
+    return this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT evaluations.*, students.full_name AS student_name, indicators.name AS indicator_name, " +
+          "evaluation_levels.name AS level_name FROM evaluations " +
+          "JOIN enrollments ON enrollments.id = evaluations.enrollment_id " +
+          "JOIN students ON students.id = enrollments.student_id " +
+          "JOIN indicators ON indicators.id = evaluations.indicator_id " +
+          "JOIN evaluation_levels ON evaluation_levels.id = evaluations.level_id " +
+          "WHERE enrollments.group_id = ? AND enrollments.status = 'ACTIVA' " +
+          "ORDER BY students.full_name, indicators.name"
+      )
+      .all(groupId)
+      .map((row) => ({
+        ...evaluationFromRow(row),
+        studentName: stringValue(row, "student_name"),
+        indicatorName: stringValue(row, "indicator_name"),
+        levelName: stringValue(row, "level_name")
+      }));
+  }
+
+  saveForEnrollmentAndIndicator(evaluation: EvaluationEntity): EvaluationEntity {
+    const transaction = this.database.transaction(() => {
+      const existing = this.database
+        .prepare<[string, string], RepositoryRow>(
+          "SELECT id, created_at FROM evaluations WHERE enrollment_id = ? AND indicator_id = ?"
+        )
+        .get(evaluation.enrollmentId, evaluation.indicatorId);
+      if (existing === undefined) {
+        this.save(evaluation);
+        return evaluation;
+      }
+      const updated = {
+        ...evaluation,
+        id: stringValue(existing, "id"),
+        createdAt: stringValue(existing, "created_at")
+      };
+      this.save(updated);
+      return updated;
+    });
+    return transaction.immediate();
   }
 }
 

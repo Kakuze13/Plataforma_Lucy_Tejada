@@ -7,8 +7,13 @@ import { AuditWorker } from "./audit/audit-worker.js";
 import { AuditQueryService } from "./audit/audit-query-service.js";
 import {
   AuditLogRepository,
+  AttendanceRecordRepository,
+  ClassSessionRepository,
   EnrollmentRepository,
+  EvaluationLevelRepository,
+  EvaluationRepository,
   GroupRepository,
+  IndicatorRepository,
   OutboxEmailRepository
 } from "./repositories/entities-repositories.js";
 import { EnrollmentService } from "./enrollment/enrollment-service.js";
@@ -19,6 +24,10 @@ import { NotificationRetryQueue } from "./notifications/notification-retry-queue
 import { NotificationRetryWorker } from "./notifications/notification-retry-worker.js";
 import { NotificationService } from "./notifications/notification-service.js";
 import { StudentService } from "./students/student-service.js";
+import { AttendanceService } from "./attendance/attendance-service.js";
+import { EvaluationService } from "./evaluations/evaluation-service.js";
+import { ResourceAccessPolicy } from "./auth/resource-access-policy.js";
+import { ResourceAccessMiddleware } from "./auth/resource-access-middleware.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const database = createDatabase();
@@ -30,6 +39,11 @@ const auditService = new AuditService(auditQueue, auditWorker);
 const auditQueryService = new AuditQueryService(auditRepository);
 const enrollmentRepository = new EnrollmentRepository(database);
 const groupRepository = new GroupRepository(database);
+const classSessionRepository = new ClassSessionRepository(database);
+const attendanceRepository = new AttendanceRecordRepository(database);
+const indicatorRepository = new IndicatorRepository(database);
+const evaluationLevelRepository = new EvaluationLevelRepository(database);
+const evaluationRepository = new EvaluationRepository(database);
 const outboxRepository = new OutboxEmailRepository(database);
 const notificationRetryQueue = new NotificationRetryQueue();
 for (let offset = 0; ; offset += 1_000) {
@@ -57,6 +71,20 @@ const studentService = new StudentService(
   notificationService
 );
 const enrollmentService = new EnrollmentService(enrollmentRepository);
+const attendanceService = new AttendanceService(
+  groupRepository,
+  enrollmentRepository,
+  classSessionRepository,
+  attendanceRepository
+);
+const evaluationService = new EvaluationService(
+  groupRepository,
+  enrollmentRepository,
+  indicatorRepository,
+  evaluationLevelRepository,
+  evaluationRepository
+);
+const resourceAccess = new ResourceAccessMiddleware(new ResourceAccessPolicy(), groupRepository);
 auditWorker.start();
 notificationRetryWorker.start();
 const app = createApp(
@@ -70,7 +98,9 @@ const app = createApp(
     enrollmentService,
     outbox: outboxRepository,
     groups: groupRepository
-  }
+  },
+  process.env,
+  { attendanceService, evaluationService, resourceAccess }
 );
 
 app.listen(port, () => {

@@ -6,6 +6,7 @@ import type { UserRole } from "./auth/auth-types";
 import { AuditLogPage } from "./audit/AuditLogPage";
 import { StudentRegistrationPage } from "./enrollment/StudentRegistrationPage";
 import { OutboxPage } from "./notifications/OutboxPage";
+import { EducatorWorkspacePage } from "./attendance/EducatorWorkspacePage";
 import LandingPage from "./pages/LandingPage";
 
 function SessionHome() {
@@ -36,9 +37,11 @@ function SessionHome() {
         <p className="mt-3 text-ink/75">
           Hola, {session.user.username}. Tu perfil es {roleLabels[session.user.role]}.
         </p>
-        <p className="mt-2 text-sm leading-6 text-ink/65">
-          El espacio de trabajo de tu perfil se habilitará en las siguientes fases.
-        </p>
+        {session.user.role === "EDUCADOR" && (
+          <Link className="mt-5 inline-flex font-semibold text-indigo underline-offset-4 hover:underline" to="/educador">
+            Abrir mis grupos
+          </Link>
+        )}
         {session.user.role === "ADMINISTRATIVO" && (
           <nav aria-label="Herramientas administrativas" className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
             <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/matriculas">
@@ -96,6 +99,20 @@ function AppRoutes() {
         }
       />
       <Route path="/inicio" element={<SessionHome />} />
+      <Route
+        path="/educador"
+        element={
+          session === null ? (
+            <Navigate to="/login" replace />
+          ) : session.user.mustChangePassword ? (
+            <Navigate to="/cambiar-clave" replace />
+          ) : session.user.role === "EDUCADOR" ? (
+            <EducatorWorkspacePage />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
       <Route
         path="/matriculas"
         element={
