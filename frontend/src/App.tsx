@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ChangePasswordPage } from "./auth/ChangePasswordPage";
@@ -10,6 +11,10 @@ import { EducatorWorkspacePage } from "./attendance/EducatorWorkspacePage";
 import { StudentPortalPage } from "./academic/StudentPortalPage";
 import { StudentReportsPage } from "./reports/StudentReportsPage";
 import LandingPage from "./pages/LandingPage";
+
+const DashboardPage = lazy(() =>
+  import("./dashboards/DashboardPage").then((module) => ({ default: module.DashboardPage }))
+);
 
 function SessionHome() {
   const { session, logout } = useAuth();
@@ -56,6 +61,9 @@ function SessionHome() {
             </Link>
             <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/reportes">
               Listado de estudiantes
+            </Link>
+            <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/dashboards">
+              Dashboards
             </Link>
             <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/auditoria">
               Consultar auditoría
@@ -160,6 +168,22 @@ function AppRoutes() {
             <Navigate to="/cambiar-clave" replace />
           ) : session.user.role === "ADMINISTRATIVO" ? (
             <StudentReportsPage />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
+      <Route
+        path="/dashboards"
+        element={
+          session === null ? (
+            <Navigate to="/login" replace />
+          ) : session.user.mustChangePassword ? (
+            <Navigate to="/cambiar-clave" replace />
+          ) : session.user.role === "ADMINISTRATIVO" ? (
+            <Suspense fallback={<p className="p-8 text-sm text-ink/65">Cargando dashboards...</p>}>
+              <DashboardPage />
+            </Suspense>
           ) : (
             <Navigate to="/inicio" replace />
           )

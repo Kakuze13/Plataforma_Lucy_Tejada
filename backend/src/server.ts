@@ -34,6 +34,12 @@ import { AcademicQueryService } from "./students/academic-query-service.js";
 import { ReportRepository } from "./reports/report-repository.js";
 import { CsvExporter, ExcelExporter, PdfExporter } from "./reports/report-exporters.js";
 import { ReportService } from "./reports/report-service.js";
+import { AnalyticsRepository } from "./dashboards/analytics-repository.js";
+import {
+  AttendanceMetricsProvider,
+  DashboardService,
+  EnrollmentMetricsProvider
+} from "./dashboards/dashboard-service.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const database = createDatabase();
@@ -99,6 +105,12 @@ const reportService = new ReportService(
   new ReportRepository(database),
   [new CsvExporter(), new ExcelExporter(), new PdfExporter()]
 );
+const analyticsRepository = new AnalyticsRepository(database);
+const dashboardService = new DashboardService(
+  analyticsRepository,
+  new EnrollmentMetricsProvider(analyticsRepository),
+  new AttendanceMetricsProvider(analyticsRepository)
+);
 auditWorker.start();
 notificationRetryWorker.start();
 const app = createApp(
@@ -116,7 +128,8 @@ const app = createApp(
   process.env,
   { attendanceService, evaluationService, resourceAccess },
   { academicQueryService },
-  { reportService }
+  { reportService },
+  { dashboardService }
 );
 
 app.listen(port, () => {

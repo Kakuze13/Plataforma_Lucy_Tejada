@@ -43,3 +43,9 @@
 - Los listados se generan por matrícula, por lo que un estudiante con más de una matrícula aparece una vez por cada grupo correspondiente.
 - La vista previa usa páginas fijas de 20 filas; cada exportación incluye todos los registros coincidentes, hasta 10.000. Si se excede el límite, la API solicita reducir los filtros.
 - Los tres formatos reciben el mismo resultado de la consulta SQL. CSV escapa celdas y neutraliza prefijos que podrían interpretarse como fórmulas en hojas de cálculo.
+
+## Fase 8
+
+- Los indicadores de matrícula cuentan matrículas activas en programas y grupos activos; la distribución por género cuenta estudiantes únicos para no duplicar a quien tenga más de una matrícula.
+- El filtro de fechas aplica `enrolled_at` a matrícula y la fecha de clase a asistencia. El promedio de asistencia es presentes / (presentes + ausentes); las excusas se muestran aparte y se excluyen del denominador.
+- Los indicadores se agregan en SQL y solo son accesibles a cuentas administrativas. Un fallo del dashboard devuelve un mensaje temporal de indisponibilidad sin detener las demás rutas de la plataforma.

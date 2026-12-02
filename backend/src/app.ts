@@ -29,6 +29,8 @@ import { StudentProfileError } from "./students/student-profile-errors.js";
 import { ReportError } from "./reports/report-errors.js";
 import type { ReportService } from "./reports/report-service.js";
 import { createReportRouter } from "./reports/report-routes.js";
+import type { DashboardService } from "./dashboards/dashboard-service.js";
+import { createDashboardRouter } from "./dashboards/dashboard-routes.js";
 
 export interface Phase4Dependencies {
   studentService: StudentService;
@@ -51,6 +53,10 @@ export interface Phase7Dependencies {
   reportService: ReportService;
 }
 
+export interface Phase8Dependencies {
+  dashboardService: DashboardService;
+}
+
 export function createApp(
   database: Database.Database,
   authService: AuthOperations,
@@ -61,7 +67,8 @@ export function createApp(
   environment: NodeJS.ProcessEnv = process.env,
   phase5?: Phase5Dependencies,
   phase6?: Phase6Dependencies,
-  phase7?: Phase7Dependencies
+  phase7?: Phase7Dependencies,
+  phase8?: Phase8Dependencies
 ): express.Express {
   const app = express();
   app.disable("x-powered-by");
@@ -138,6 +145,15 @@ export function createApp(
       jwtAuth.handle,
       new RoleAuthorizationMiddleware().authorize("ADMINISTRATIVO"),
       createReportRouter(phase7.reportService)
+    );
+  }
+  if (phase8 !== undefined) {
+    const jwtAuth = new JwtAuthMiddleware(tokenProvider);
+    app.use(
+      "/api/dashboards",
+      jwtAuth.handle,
+      new RoleAuthorizationMiddleware().authorize("ADMINISTRATIVO"),
+      createDashboardRouter(phase8.dashboardService)
     );
   }
 
