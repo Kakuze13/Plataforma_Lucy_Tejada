@@ -14,7 +14,9 @@ import {
   EvaluationRepository,
   GroupRepository,
   IndicatorRepository,
-  OutboxEmailRepository
+  OutboxEmailRepository,
+  StudentRepository,
+  AcademicQueryRepository
 } from "./repositories/entities-repositories.js";
 import { EnrollmentService } from "./enrollment/enrollment-service.js";
 import { SqliteStudentRegistrationStore } from "./enrollment/student-registration-store.js";
@@ -28,6 +30,7 @@ import { AttendanceService } from "./attendance/attendance-service.js";
 import { EvaluationService } from "./evaluations/evaluation-service.js";
 import { ResourceAccessPolicy } from "./auth/resource-access-policy.js";
 import { ResourceAccessMiddleware } from "./auth/resource-access-middleware.js";
+import { AcademicQueryService } from "./students/academic-query-service.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const database = createDatabase();
@@ -85,6 +88,10 @@ const evaluationService = new EvaluationService(
   evaluationRepository
 );
 const resourceAccess = new ResourceAccessMiddleware(new ResourceAccessPolicy(), groupRepository);
+const academicQueryService = new AcademicQueryService(
+  new StudentRepository(database),
+  new AcademicQueryRepository(database)
+);
 auditWorker.start();
 notificationRetryWorker.start();
 const app = createApp(
@@ -100,7 +107,8 @@ const app = createApp(
     groups: groupRepository
   },
   process.env,
-  { attendanceService, evaluationService, resourceAccess }
+  { attendanceService, evaluationService, resourceAccess },
+  { academicQueryService }
 );
 
 app.listen(port, () => {

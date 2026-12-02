@@ -28,6 +28,7 @@ import {
 } from "./base-repository.js";
 import { EnrollmentError } from "../enrollment/enrollment-errors.js";
 import { AttendanceError } from "../attendance/attendance-errors.js";
+import { StudentProfileError } from "../students/student-profile-errors.js";
 
 const userRoles = ["ESTUDIANTE", "EDUCADOR", "ADMINISTRATIVO"] as const;
 const enrollmentStatuses = ["ACTIVA", "RETIRADA"] as const;
@@ -159,6 +160,157 @@ export class StudentRepository extends BaseRepository<StudentEntity> {
       .prepare<[string], RepositoryRow>("SELECT * FROM students WHERE document_id = ?")
       .get(documentId);
     return row === undefined ? undefined : this.mapRow(row);
+  }
+
+  findByUserId(userId: string): StudentEntity | undefined {
+    const row = this.database
+      .prepare<[string], RepositoryRow>("SELECT * FROM students WHERE user_id = ?")
+      .get(userId);
+    return row === undefined ? undefined : this.mapRow(row);
+  }
+
+  updateContact(
+    userId: string,
+    contact: Pick<StudentEntity, "phone" | "email" | "address" | "neighborhood">
+  ): StudentEntity | undefined {
+    const transaction = this.database.transaction(() => {
+      const student = this.findByUserId(userId);
+      if (student === undefined) {
+        return undefined;
+      }
+      this.database
+        .prepare<[string, string, string, string, string]>(
+          "UPDATE students SET phone = ?, email = ?, address = ?, neighborhood = ? WHERE user_id = ?"
+        )
+        .run(contact.phone, contact.email, contact.address, contact.neighborhood, userId);
+      const userUpdate = this.database
+        .prepare<[string, string]>("UPDATE users SET email = ? WHERE id = ?")
+        .run(contact.email, userId);
+      if (userUpdate.changes !== 1) {
+        throw new Error("No fue posible actualizar el correo de la cuenta.");
+      }
+      return { ...student, ...contact };
+    });
+    try {
+      return transaction.immediate();
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "SQLITE_CONSTRAINT_UNIQUE"
+      ) {
+        throw new StudentProfileError("Ese correo ya está asociado a otra cuenta.", 409);
+      }
+      throw error;
+    }
+  }
+}
+
+export interface AcademicEvaluationRecord {
+  id: string;
+  indicatorName: string;
+  indicatorDescription: string;
+  levelName: string;
+  comment: string;
+  createdAt: string;
+}
+
+export interface AcademicEnrollmentRecord {
+  enrollmentId: string;
+  enrolledAt: string;
+  programName: string;
+  groupName: string;
+  classroom: string;
+  scheduleDays: string[];
+  scheduleStart: string;
+  scheduleEnd: string;
+  educatorName: string;
+  attendancePercentage: number;
+  evaluations: AcademicEvaluationRecord[];
+}
+
+export class AcademicQueryRepository {
+  constructor(private readonly database: Database.Database) {}
+
+  findConsolidatedProgress(studentUserId: string): AcademicEnrollmentRecord[] {
+    const enrollments = this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT enrollments.id AS enrollment_id, enrollments.enrolled_at, " +
+          "programs.name AS program_name, groups.name AS group_name, groups.classroom, " +
+          "groups.schedule_days, groups.schedule_start, groups.schedule_end, " +
+          "educators.full_name AS educator_name, " +
+          "COALESCE(attendance.present_count, 0) AS present_count, " +
+          "COALESCE(attendance.absent_count, 0) AS absent_count " +
+          "FROM students " +
+          "JOIN enrollments ON enrollments.student_id = students.id AND enrollments.status = 'ACTIVA' " +
+          "JOIN groups ON groups.id = enrollments.group_id " +
+          "JOIN programs ON programs.id = groups.program_id " +
+          "JOIN educators ON educators.id = groups.educator_id " +
+          "LEFT JOIN (" +
+          "SELECT attendance_records.enrollment_id, " +
+          "SUM(CASE WHEN attendance_records.status = 'PRESENTE' THEN 1 ELSE 0 END) AS present_count, " +
+          "SUM(CASE WHEN attendance_records.status = 'AUSENTE' THEN 1 ELSE 0 END) AS absent_count " +
+          "FROM attendance_records GROUP BY attendance_records.enrollment_id" +
+          ") attendance ON attendance.enrollment_id = enrollments.id " +
+          "WHERE students.user_id = ? ORDER BY enrollments.enrolled_at DESC, enrollments.id"
+      )
+      .all(studentUserId)
+      .map((row) => {
+        const present = numberValue(row, "present_count");
+        const absent = numberValue(row, "absent_count");
+        const counted = present + absent;
+        return {
+          enrollmentId: stringValue(row, "enrollment_id"),
+          enrolledAt: stringValue(row, "enrolled_at"),
+          programName: stringValue(row, "program_name"),
+          groupName: stringValue(row, "group_name"),
+          classroom: stringValue(row, "classroom"),
+          scheduleDays: stringArrayValue(row, "schedule_days"),
+          scheduleStart: stringValue(row, "schedule_start"),
+          scheduleEnd: stringValue(row, "schedule_end"),
+          educatorName: stringValue(row, "educator_name"),
+          attendancePercentage: counted === 0 ? 0 : Math.round((present / counted) * 100),
+          evaluations: [] as AcademicEvaluationRecord[]
+        };
+      });
+
+    if (enrollments.length === 0) {
+      return enrollments;
+    }
+
+    const evaluations = this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT evaluations.id, evaluations.enrollment_id, indicators.name AS indicator_name, " +
+          "indicators.description AS indicator_description, evaluation_levels.name AS level_name, " +
+          "evaluations.comment, evaluations.created_at " +
+          "FROM students " +
+          "JOIN enrollments ON enrollments.student_id = students.id AND enrollments.status = 'ACTIVA' " +
+          "JOIN evaluations ON evaluations.enrollment_id = enrollments.id " +
+          "JOIN indicators ON indicators.id = evaluations.indicator_id " +
+          "JOIN evaluation_levels ON evaluation_levels.id = evaluations.level_id " +
+          "WHERE students.user_id = ? " +
+          "ORDER BY evaluations.created_at DESC, indicators.name"
+      )
+      .all(studentUserId);
+    const evaluationByEnrollment = new Map<string, AcademicEvaluationRecord[]>();
+    for (const row of evaluations) {
+      const enrollmentId = stringValue(row, "enrollment_id");
+      const records = evaluationByEnrollment.get(enrollmentId) ?? [];
+      records.push({
+        id: stringValue(row, "id"),
+        indicatorName: stringValue(row, "indicator_name"),
+        indicatorDescription: stringValue(row, "indicator_description"),
+        levelName: stringValue(row, "level_name"),
+        comment: stringValue(row, "comment"),
+        createdAt: stringValue(row, "created_at")
+      });
+      evaluationByEnrollment.set(enrollmentId, records);
+    }
+    return enrollments.map((enrollment) => ({
+      ...enrollment,
+      evaluations: evaluationByEnrollment.get(enrollment.enrollmentId) ?? []
+    }));
   }
 }
 

@@ -7,6 +7,7 @@ import { AuditLogPage } from "./audit/AuditLogPage";
 import { StudentRegistrationPage } from "./enrollment/StudentRegistrationPage";
 import { OutboxPage } from "./notifications/OutboxPage";
 import { EducatorWorkspacePage } from "./attendance/EducatorWorkspacePage";
+import { StudentPortalPage } from "./academic/StudentPortalPage";
 import LandingPage from "./pages/LandingPage";
 
 function SessionHome() {
@@ -40,6 +41,11 @@ function SessionHome() {
         {session.user.role === "EDUCADOR" && (
           <Link className="mt-5 inline-flex font-semibold text-indigo underline-offset-4 hover:underline" to="/educador">
             Abrir mis grupos
+          </Link>
+        )}
+        {session.user.role === "ESTUDIANTE" && (
+          <Link className="mt-5 inline-flex font-semibold text-indigo underline-offset-4 hover:underline" to="/estudiante">
+            Consultar mi progreso
           </Link>
         )}
         {session.user.role === "ADMINISTRATIVO" && (
@@ -108,6 +114,20 @@ function AppRoutes() {
             <Navigate to="/cambiar-clave" replace />
           ) : session.user.role === "EDUCADOR" ? (
             <EducatorWorkspacePage />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
+      <Route
+        path="/estudiante"
+        element={
+          session === null ? (
+            <Navigate to="/login" replace />
+          ) : session.user.mustChangePassword ? (
+            <Navigate to="/cambiar-clave" replace />
+          ) : session.user.role === "ESTUDIANTE" ? (
+            <StudentPortalPage />
           ) : (
             <Navigate to="/inicio" replace />
           )

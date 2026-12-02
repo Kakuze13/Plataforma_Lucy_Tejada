@@ -31,3 +31,9 @@
 - La asistencia se registra de forma explícita al guardar: cada estudiante activo del grupo queda presente salvo que se envíe como excepción ausente o excusado. Las correcciones reemplazan el estado de toda la lista de esa sesión.
 - El porcentaje de asistencia se calcula como presentes / (presentes + ausentes); las sesiones excusadas no forman parte del denominador. Si no existen sesiones contabilizables, el porcentaje es 0%.
 - Los educadores solo consultan y modifican grupos activos que tengan asignados; los indicadores se limitan al programa de su grupo y los niveles provienen del catálogo común.
+
+## Fase 6
+
+- El portal obtiene al estudiante exclusivamente desde el identificador de usuario autenticado; no recibe identificadores de estudiante en las rutas de consulta o edición.
+- La consulta muestra todas las matrículas activas de la cuenta para admitir más de un grupo. Si no existen matrículas activas, conserva el perfil y muestra un estado vacío.
+- Al cambiar el correo de contacto, se actualizan de forma atómica el correo del perfil y el de la cuenta de inicio de sesión; un correo ya usado por otra cuenta devuelve conflicto y no modifica ninguno de los dos registros.
