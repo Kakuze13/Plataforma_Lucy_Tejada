@@ -31,7 +31,9 @@ La aplicación web estará en `http://localhost:5173` y la API en `http://localh
 
 ## Estado
 
-Fase 3 completada: autenticación con Argon2id y JWT de 15 minutos, bloqueo por intentos fallidos, control por rol y recurso, cambio obligatorio de clave, auditoría asíncrona de ingresos/cambios y consulta administrativa filtrable. La semilla crea 7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones.
+Fase 4 completada: autenticación con Argon2id y JWT de 15 minutos, bloqueo por intentos fallidos, control por rol y recurso, cambio obligatorio de clave, auditoría asíncrona, matrícula administrativa con cupos transaccionales, consentimiento de datos, credenciales temporales y correo simulado con reintentos. La semilla crea 7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones.
+
+El personal administrativo puede registrar estudiantes desde **Registrar matrícula** después de iniciar sesión. En desarrollo, la **Bandeja de correos** muestra el contenido de credenciales temporales y solo está disponible para cuentas administrativas; contiene información sensible y no se expone en producción. Las credenciales generadas obligan a cambiar la clave en el primer ingreso.
 
 ### Cuentas temporales de demostración
 

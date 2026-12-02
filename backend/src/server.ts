@@ -5,7 +5,20 @@ import { AuditEventQueue } from "./audit/audit-event-queue.js";
 import { AuditService } from "./audit/audit-service.js";
 import { AuditWorker } from "./audit/audit-worker.js";
 import { AuditQueryService } from "./audit/audit-query-service.js";
-import { AuditLogRepository } from "./repositories/entities-repositories.js";
+import {
+  AuditLogRepository,
+  EnrollmentRepository,
+  GroupRepository,
+  OutboxEmailRepository
+} from "./repositories/entities-repositories.js";
+import { EnrollmentService } from "./enrollment/enrollment-service.js";
+import { SqliteStudentRegistrationStore } from "./enrollment/student-registration-store.js";
+import { Argon2PasswordHasher } from "./auth/password-hasher.js";
+import { ConsoleMailSender, EmailProviderAdapter } from "./notifications/email-provider-adapter.js";
+import { NotificationRetryQueue } from "./notifications/notification-retry-queue.js";
+import { NotificationRetryWorker } from "./notifications/notification-retry-worker.js";
+import { NotificationService } from "./notifications/notification-service.js";
+import { StudentService } from "./students/student-service.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const database = createDatabase();
@@ -15,8 +28,50 @@ const auditRepository = new AuditLogRepository(database);
 const auditWorker = new AuditWorker(auditQueue, auditRepository);
 const auditService = new AuditService(auditQueue, auditWorker);
 const auditQueryService = new AuditQueryService(auditRepository);
+const enrollmentRepository = new EnrollmentRepository(database);
+const groupRepository = new GroupRepository(database);
+const outboxRepository = new OutboxEmailRepository(database);
+const notificationRetryQueue = new NotificationRetryQueue();
+for (let offset = 0; ; offset += 1_000) {
+  const pendingIds = outboxRepository.findPendingIds(1_000, offset);
+  notificationRetryQueue.enqueueMany(pendingIds);
+  if (pendingIds.length < 1_000) {
+    break;
+  }
+}
+const emailProvider = new EmailProviderAdapter(new ConsoleMailSender());
+const notificationRetryWorker = new NotificationRetryWorker(
+  notificationRetryQueue,
+  outboxRepository,
+  emailProvider
+);
+const notificationService = new NotificationService(
+  outboxRepository,
+  emailProvider,
+  notificationRetryQueue,
+  notificationRetryWorker
+);
+const studentService = new StudentService(
+  new SqliteStudentRegistrationStore(database),
+  new Argon2PasswordHasher(),
+  notificationService
+);
+const enrollmentService = new EnrollmentService(enrollmentRepository);
 auditWorker.start();
-const app = createApp(database, authService, tokenProvider, auditService, auditQueryService);
+notificationRetryWorker.start();
+const app = createApp(
+  database,
+  authService,
+  tokenProvider,
+  auditService,
+  auditQueryService,
+  {
+    studentService,
+    enrollmentService,
+    outbox: outboxRepository,
+    groups: groupRepository
+  }
+);
 
 app.listen(port, () => {
   console.log(`API disponible en http://localhost:${port}`);

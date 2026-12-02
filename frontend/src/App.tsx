@@ -4,6 +4,8 @@ import { ChangePasswordPage } from "./auth/ChangePasswordPage";
 import { LoginPage } from "./auth/LoginPage";
 import type { UserRole } from "./auth/auth-types";
 import { AuditLogPage } from "./audit/AuditLogPage";
+import { StudentRegistrationPage } from "./enrollment/StudentRegistrationPage";
+import { OutboxPage } from "./notifications/OutboxPage";
 import LandingPage from "./pages/LandingPage";
 
 function SessionHome() {
@@ -38,9 +40,19 @@ function SessionHome() {
           El espacio de trabajo de tu perfil se habilitará en las siguientes fases.
         </p>
         {session.user.role === "ADMINISTRATIVO" && (
-          <Link className="mt-5 inline-flex font-semibold text-indigo underline-offset-4 hover:underline" to="/auditoria">
-            Consultar auditoría
-          </Link>
+          <nav aria-label="Herramientas administrativas" className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+            <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/matriculas">
+              Registrar matrícula
+            </Link>
+            <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/auditoria">
+              Consultar auditoría
+            </Link>
+            {import.meta.env.DEV && (
+              <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/bandeja-desarrollo">
+                Bandeja de correos (desarrollo)
+              </Link>
+            )}
+          </nav>
         )}
         <button
           className="mt-7 rounded-full border border-indigo/20 px-5 py-3 font-semibold text-indigo transition hover:bg-indigo/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo"
@@ -84,6 +96,32 @@ function AppRoutes() {
         }
       />
       <Route path="/inicio" element={<SessionHome />} />
+      <Route
+        path="/matriculas"
+        element={
+          session === null ? (
+            <Navigate to="/login" replace />
+          ) : session.user.mustChangePassword ? (
+            <Navigate to="/cambiar-clave" replace />
+          ) : session.user.role === "ADMINISTRATIVO" ? (
+            <StudentRegistrationPage />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
+      <Route
+        path="/bandeja-desarrollo"
+        element={
+          import.meta.env.DEV && session?.user.role === "ADMINISTRATIVO" && !session.user.mustChangePassword ? (
+            <OutboxPage />
+          ) : session === null ? (
+            <Navigate to="/login" replace />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
       <Route
         path="/auditoria"
         element={

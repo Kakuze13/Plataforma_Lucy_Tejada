@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import {
   type AttendanceRecordEntity,
@@ -24,6 +25,7 @@ import {
   type RepositoryRecord,
   type RepositoryRow
 } from "./base-repository.js";
+import { EnrollmentError } from "../enrollment/enrollment-errors.js";
 
 const userRoles = ["ESTUDIANTE", "EDUCADOR", "ADMINISTRATIVO"] as const;
 const enrollmentStatuses = ["ACTIVA", "RETIRADA"] as const;
@@ -269,6 +271,39 @@ export class GroupRepository extends BaseRepository<GroupEntity> {
       .all(programId, limit, offset)
       .map((row) => this.mapRow(row));
   }
+
+  findActiveForEnrollment(limit = 100): Array<{
+    id: string;
+    groupName: string;
+    programName: string;
+    availableSeats: number;
+  }> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new RangeError("La consulta de grupos permite entre 1 y 100 resultados.");
+    }
+    return this.database
+      .prepare<[number], {
+        id: string;
+        group_name: string;
+        program_name: string;
+        available_seats: number;
+      }>(
+        "SELECT groups.id, groups.name AS group_name, programs.name AS program_name, " +
+          "groups.capacity - COUNT(enrollments.id) AS available_seats " +
+          "FROM groups INNER JOIN programs ON programs.id = groups.program_id " +
+          "LEFT JOIN enrollments ON enrollments.group_id = groups.id AND enrollments.status = 'ACTIVA' " +
+          "WHERE groups.active = 1 AND programs.active = 1 " +
+          "GROUP BY groups.id HAVING available_seats > 0 " +
+          "ORDER BY programs.name, groups.name LIMIT ?"
+      )
+      .all(limit)
+      .map((row) => ({
+        id: row.id,
+        groupName: row.group_name,
+        programName: row.program_name,
+        availableSeats: row.available_seats
+      }));
+  }
 }
 
 function enrollmentFromRow(row: RepositoryRow): EnrollmentEntity {
@@ -305,6 +340,124 @@ export class EnrollmentRepository extends BaseRepository<EnrollmentEntity> {
       )
       .all(groupId, limit, offset)
       .map((row) => this.mapRow(row));
+  }
+
+  assignGroupWithCapacity(studentId: string, groupId: string): EnrollmentEntity {
+    const transaction = this.database.transaction(() =>
+      this.assignGroupWithCapacityWithinTransaction(studentId, groupId)
+    );
+    return transaction.immediate();
+  }
+
+  assignGroupWithCapacityWithinTransaction(studentId: string, groupId: string): EnrollmentEntity {
+    if (!this.database.inTransaction) {
+      throw new Error("La asignación de grupo requiere una transacción activa.");
+    }
+
+    const student = this.database
+      .prepare<[string]>("SELECT id FROM students WHERE id = ?")
+      .get(studentId);
+    if (student === undefined) {
+      throw new EnrollmentError("No se encontró el estudiante solicitado.", 404);
+    }
+
+    const group = this.database
+      .prepare<[string], RepositoryRow>("SELECT id, capacity, version, active FROM groups WHERE id = ?")
+      .get(groupId);
+    if (group === undefined) {
+      throw new EnrollmentError("No se encontró el grupo solicitado.", 404);
+    }
+    if (!booleanValue(group, "active")) {
+      throw new EnrollmentError("El grupo no está disponible para matrícula.", 409);
+    }
+
+    const existingRow = this.database
+      .prepare<[string, string], RepositoryRow>(
+        "SELECT * FROM enrollments WHERE student_id = ? AND group_id = ?"
+      )
+      .get(studentId, groupId);
+    const existingEnrollment = existingRow === undefined ? undefined : this.mapRow(existingRow);
+    if (existingEnrollment?.status === "ACTIVA") {
+      throw new EnrollmentError("El estudiante ya está matriculado en este grupo.", 409);
+    }
+
+    const activeCount = this.database
+      .prepare<[string], { count: number }>(
+        "SELECT COUNT(*) AS count FROM enrollments WHERE group_id = ? AND status = 'ACTIVA'"
+      )
+      .get(groupId)?.count ?? 0;
+    const capacity = numberValue(group, "capacity");
+    if (activeCount >= capacity) {
+      throw new EnrollmentError("El grupo no tiene cupos disponibles.", 409);
+    }
+
+    const reserveResult = this.database
+      .prepare<[string, number, string]>(
+        "UPDATE groups SET version = version + 1 " +
+          "WHERE id = ? AND version = ? AND active = 1 " +
+          "AND (SELECT COUNT(*) FROM enrollments " +
+          "WHERE group_id = ? AND status = 'ACTIVA') < capacity"
+      )
+      .run(groupId, numberValue(group, "version"), groupId);
+    if (reserveResult.changes !== 1) {
+      const currentGroup = this.database
+        .prepare<[string], RepositoryRow>("SELECT id, capacity, active FROM groups WHERE id = ?")
+        .get(groupId);
+      if (currentGroup === undefined) {
+        throw new EnrollmentError("No se encontró el grupo solicitado.", 404);
+      }
+      if (!booleanValue(currentGroup, "active")) {
+        throw new EnrollmentError("El grupo no está disponible para matrícula.", 409);
+      }
+      const currentCount = this.database
+        .prepare<[string], { count: number }>(
+          "SELECT COUNT(*) AS count FROM enrollments WHERE group_id = ? AND status = 'ACTIVA'"
+        )
+        .get(groupId)?.count ?? 0;
+      if (currentCount >= numberValue(currentGroup, "capacity")) {
+        throw new EnrollmentError("El grupo no tiene cupos disponibles.", 409);
+      }
+      throw new EnrollmentError("El grupo cambió durante la matrícula. Intenta de nuevo.", 409);
+    }
+
+    const enrolledAt = new Date().toISOString();
+    if (existingEnrollment !== undefined) {
+      this.database
+        .prepare<[string, string]>(
+          "UPDATE enrollments SET status = 'ACTIVA', enrolled_at = ? WHERE id = ?"
+        )
+        .run(enrolledAt, existingEnrollment.id);
+      return { ...existingEnrollment, status: "ACTIVA", enrolledAt };
+    }
+
+    const enrollment: EnrollmentEntity = {
+      id: randomUUID(),
+      studentId,
+      groupId,
+      status: "ACTIVA",
+      enrolledAt
+    };
+    this.save(enrollment);
+    return enrollment;
+  }
+
+  withdraw(enrollmentId: string): EnrollmentEntity {
+    const transaction = this.database.transaction(() => {
+      const enrollment = this.findById(enrollmentId);
+      if (enrollment === undefined) {
+        throw new EnrollmentError("No se encontró la matrícula solicitada.", 404);
+      }
+      if (enrollment.status === "RETIRADA") {
+        return enrollment;
+      }
+      this.database
+        .prepare<[string]>("UPDATE groups SET version = version + 1 WHERE id = ?")
+        .run(enrollment.groupId);
+      const withdrawn = { ...enrollment, status: "RETIRADA" as const };
+      this.save(withdrawn);
+      return withdrawn;
+    });
+    return transaction.immediate();
   }
 }
 
@@ -559,5 +712,33 @@ function outboxEmailToRow(entity: OutboxEmailEntity): RepositoryRecord {
 export class OutboxEmailRepository extends BaseRepository<OutboxEmailEntity> {
   constructor(database: Database.Database) {
     super(database, "outbox_emails", outboxEmailFromRow, outboxEmailToRow);
+  }
+
+  findRecent(limit = 100): OutboxEmailEntity[] {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new RangeError("El buzón permite consultar entre 1 y 100 mensajes.");
+    }
+    return this.database
+      .prepare<[number], RepositoryRow>(
+        'SELECT * FROM outbox_emails ORDER BY created_at DESC, id DESC LIMIT ?'
+      )
+      .all(limit)
+      .map((row) => this.mapRow(row));
+  }
+
+  findPendingIds(limit = 1_000, offset = 0): string[] {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000) {
+      throw new RangeError("La consulta de mensajes pendientes excede el límite permitido.");
+    }
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new RangeError("El desplazamiento de mensajes pendientes no puede ser negativo.");
+    }
+    return this.database
+      .prepare<[number, number], { id: string }>(
+        "SELECT id FROM outbox_emails WHERE status = 'PENDING' " +
+          "ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?"
+      )
+      .all(limit, offset)
+      .map(({ id }) => id);
   }
 }
