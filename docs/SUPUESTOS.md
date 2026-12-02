@@ -37,3 +37,9 @@
 - El portal obtiene al estudiante exclusivamente desde el identificador de usuario autenticado; no recibe identificadores de estudiante en las rutas de consulta o edición.
 - La consulta muestra todas las matrículas activas de la cuenta para admitir más de un grupo. Si no existen matrículas activas, conserva el perfil y muestra un estado vacío.
 - Al cambiar el correo de contacto, se actualizan de forma atómica el correo del perfil y el de la cuenta de inicio de sesión; un correo ya usado por otra cuenta devuelve conflicto y no modifica ninguno de los dos registros.
+
+## Fase 7
+
+- Los listados se generan por matrícula, por lo que un estudiante con más de una matrícula aparece una vez por cada grupo correspondiente.
+- La vista previa usa páginas fijas de 20 filas; cada exportación incluye todos los registros coincidentes, hasta 10.000. Si se excede el límite, la API solicita reducir los filtros.
+- Los tres formatos reciben el mismo resultado de la consulta SQL. CSV escapa celdas y neutraliza prefijos que podrían interpretarse como fórmulas en hojas de cálculo.

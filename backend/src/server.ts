@@ -31,6 +31,9 @@ import { EvaluationService } from "./evaluations/evaluation-service.js";
 import { ResourceAccessPolicy } from "./auth/resource-access-policy.js";
 import { ResourceAccessMiddleware } from "./auth/resource-access-middleware.js";
 import { AcademicQueryService } from "./students/academic-query-service.js";
+import { ReportRepository } from "./reports/report-repository.js";
+import { CsvExporter, ExcelExporter, PdfExporter } from "./reports/report-exporters.js";
+import { ReportService } from "./reports/report-service.js";
 
 const port = Number(process.env.PORT ?? 3001);
 const database = createDatabase();
@@ -92,6 +95,10 @@ const academicQueryService = new AcademicQueryService(
   new StudentRepository(database),
   new AcademicQueryRepository(database)
 );
+const reportService = new ReportService(
+  new ReportRepository(database),
+  [new CsvExporter(), new ExcelExporter(), new PdfExporter()]
+);
 auditWorker.start();
 notificationRetryWorker.start();
 const app = createApp(
@@ -108,7 +115,8 @@ const app = createApp(
   },
   process.env,
   { attendanceService, evaluationService, resourceAccess },
-  { academicQueryService }
+  { academicQueryService },
+  { reportService }
 );
 
 app.listen(port, () => {

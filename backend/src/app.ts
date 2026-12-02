@@ -26,6 +26,9 @@ import type { ResourceAccessMiddleware } from "./auth/resource-access-middleware
 import { createAcademicRouter } from "./students/academic-routes.js";
 import type { AcademicQueryService } from "./students/academic-query-service.js";
 import { StudentProfileError } from "./students/student-profile-errors.js";
+import { ReportError } from "./reports/report-errors.js";
+import type { ReportService } from "./reports/report-service.js";
+import { createReportRouter } from "./reports/report-routes.js";
 
 export interface Phase4Dependencies {
   studentService: StudentService;
@@ -44,6 +47,10 @@ export interface Phase6Dependencies {
   academicQueryService: AcademicQueryService;
 }
 
+export interface Phase7Dependencies {
+  reportService: ReportService;
+}
+
 export function createApp(
   database: Database.Database,
   authService: AuthOperations,
@@ -53,7 +60,8 @@ export function createApp(
   phase4?: Phase4Dependencies,
   environment: NodeJS.ProcessEnv = process.env,
   phase5?: Phase5Dependencies,
-  phase6?: Phase6Dependencies
+  phase6?: Phase6Dependencies,
+  phase7?: Phase7Dependencies
 ): express.Express {
   const app = express();
   app.disable("x-powered-by");
@@ -123,6 +131,15 @@ export function createApp(
       createAcademicRouter(phase6.academicQueryService, auditService)
     );
   }
+  if (phase7 !== undefined) {
+    const jwtAuth = new JwtAuthMiddleware(tokenProvider);
+    app.use(
+      "/api/reports",
+      jwtAuth.handle,
+      new RoleAuthorizationMiddleware().authorize("ADMINISTRATIVO"),
+      createReportRouter(phase7.reportService)
+    );
+  }
 
   const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
     void _next;
@@ -134,7 +151,8 @@ export function createApp(
       error instanceof StudentRegistrationError ||
       error instanceof AttendanceError ||
       error instanceof EvaluationError ||
-      error instanceof StudentProfileError
+      error instanceof StudentProfileError ||
+      error instanceof ReportError
     ) {
       response.status(error.statusCode).json({ error: error.message });
       return;

@@ -8,6 +8,7 @@ import { StudentRegistrationPage } from "./enrollment/StudentRegistrationPage";
 import { OutboxPage } from "./notifications/OutboxPage";
 import { EducatorWorkspacePage } from "./attendance/EducatorWorkspacePage";
 import { StudentPortalPage } from "./academic/StudentPortalPage";
+import { StudentReportsPage } from "./reports/StudentReportsPage";
 import LandingPage from "./pages/LandingPage";
 
 function SessionHome() {
@@ -52,6 +53,9 @@ function SessionHome() {
           <nav aria-label="Herramientas administrativas" className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
             <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/matriculas">
               Registrar matrícula
+            </Link>
+            <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/reportes">
+              Listado de estudiantes
             </Link>
             <Link className="font-semibold text-indigo underline-offset-4 hover:underline" to="/auditoria">
               Consultar auditoría
@@ -142,6 +146,20 @@ function AppRoutes() {
             <Navigate to="/cambiar-clave" replace />
           ) : session.user.role === "ADMINISTRATIVO" ? (
             <StudentRegistrationPage />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
+      <Route
+        path="/reportes"
+        element={
+          session === null ? (
+            <Navigate to="/login" replace />
+          ) : session.user.mustChangePassword ? (
+            <Navigate to="/cambiar-clave" replace />
+          ) : session.user.role === "ADMINISTRATIVO" ? (
+            <StudentReportsPage />
           ) : (
             <Navigate to="/inicio" replace />
           )
