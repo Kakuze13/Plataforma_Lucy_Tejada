@@ -29,6 +29,6 @@ La aplicación web estará en `http://localhost:5173` y la API en `http://localh
 
 ## Estado
 
-Fase 0: estructura inicial del monorepo, configuración de desarrollo y endpoint de salud. La base de datos, autenticación y flujos funcionales se implementarán en sus fases correspondientes. El comando `npm run seed` informa que aún no está disponible hasta implementar el esquema en la Fase 1.
+Fase 1 completada: esquema SQLite relacional, repositorios tipados y datos ficticios repetibles (7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones). Las cuentas de demostración aún no tienen contraseñas; la autenticación y sus credenciales se implementan en la Fase 2.
 
 Consulta los [supuestos actuales](./docs/SUPUESTOS.md) y las [tácticas pendientes](./docs/TACTICAS_PENDIENTES.md).
