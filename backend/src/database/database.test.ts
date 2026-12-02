@@ -41,9 +41,9 @@ describe("SQLite database and demo seed", () => {
     expect(database.pragma("foreign_keys", { simple: true })).toBe(1);
   });
 
-  it("can seed repeatedly without duplicating records and indexes group/date lookups", () => {
-    const firstSeed = seedDemoData(database);
-    const secondSeed = seedDemoData(database);
+  it("can seed repeatedly without duplicating records and indexes group/date lookups", async () => {
+    const firstSeed = await seedDemoData(database);
+    const secondSeed = await seedDemoData(database);
 
     expect(secondSeed).toEqual(firstSeed);
     expect(firstSeed).toMatchObject({
@@ -122,8 +122,8 @@ describe("SQLite database and demo seed", () => {
     expect(plan.some(({ detail }) => detail.includes("idx_class_sessions_group_date"))).toBe(true);
   });
 
-  it("maps repository entities and enforces bounded pagination", () => {
-    seedDemoData(database);
+  it("maps repository entities and enforces bounded pagination", async () => {
+    await seedDemoData(database);
     const students = new StudentRepository(database);
     const student = students.findByDocumentId("DEMO-CC-00001");
 

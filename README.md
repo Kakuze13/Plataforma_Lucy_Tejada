@@ -12,6 +12,8 @@ MVP para centralizar la gestión académica y administrativa del Centro Cultural
 ```powershell
 npm install
 Copy-Item .env.example .env
+# Reemplaza JWT_SECRET en .env por un valor aleatorio propio de al menos 32 caracteres.
+npm run seed
 npm run dev
 ```
 
@@ -29,6 +31,16 @@ La aplicación web estará en `http://localhost:5173` y la API en `http://localh
 
 ## Estado
 
-Fase 1 completada: esquema SQLite relacional, repositorios tipados y datos ficticios repetibles (7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones). Las cuentas de demostración aún no tienen contraseñas; la autenticación y sus credenciales se implementan en la Fase 2.
+Fase 2 completada: autenticación con Argon2id y JWT de 15 minutos, bloqueo por intentos fallidos, control por rol y recurso, e ingreso con cambio obligatorio de clave. La semilla crea 7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones.
+
+### Cuentas temporales de demostración
+
+| Perfil | Usuario | Clave temporal |
+| --- | --- | --- |
+| Administrativo | `admin.demo` | `LucyAdminDemo2026!` |
+| Educador | `educador.demo.01` | `LucyEducatorDemo2026!` |
+| Estudiante | `estudiante.demo.001` | `LucyStudentDemo2026!` |
+
+Estas claves públicas son únicamente para la demostración local, obligan a establecer una clave nueva al primer ingreso y no deben reutilizarse en producción. Ejecutar `npm run seed` restablece estas claves temporales.
 
 Consulta los [supuestos actuales](./docs/SUPUESTOS.md) y las [tácticas pendientes](./docs/TACTICAS_PENDIENTES.md).

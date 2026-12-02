@@ -12,5 +12,11 @@
 ## Fase 1
 
 - Se usa `better-sqlite3` con una conexión local por proceso. SQLite no ofrece un pool de conexiones equivalente al de un servidor cliente; `ConnectionPoolConfig` centraliza la ruta y el tiempo de espera/bloqueo, sin simular un pool.
-- Los datos semilla representan información ficticia. Los correos usan el dominio reservado `example.test`, los documentos tienen prefijo `DEMO` y los usuarios no tienen clave configurada (`password_hash` es nulo) hasta implementar autenticación en la Fase 2.
+- Los datos semilla representan información ficticia. Los correos usan el dominio reservado `example.test` y los documentos tienen prefijo `DEMO`. Las tres cuentas de demostración tienen claves temporales que fuerzan el cambio; las demás cuentas de muestra no tienen clave configurada.
 - Las clases se generan para septiembre, octubre y noviembre de 2026 como un conjunto estable y repetible para demostraciones.
+
+## Fase 2
+
+- Solo se provisionan credenciales temporales para una cuenta por rol; las otras cuentas semilla se mantienen sin hash de contraseña hasta que se matriculen o configuren en una fase posterior.
+- Las claves incluidas en la documentación son exclusivas para la demostración local y deben cambiarse en el primer ingreso. No deben reutilizarse en producción.
+- Los tokens de acceso se mantienen en memoria en la SPA; al recargar la página, el usuario debe iniciar sesión nuevamente.

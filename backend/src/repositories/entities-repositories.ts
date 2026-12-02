@@ -70,6 +70,43 @@ export class UserRepository extends BaseRepository<UserEntity> {
   constructor(database: Database.Database) {
     super(database, "users", userFromRow, userToRow);
   }
+
+  findByIdentifier(identifier: string): UserEntity | undefined {
+    const row = this.database
+      .prepare<[string, string], RepositoryRow>(
+        "SELECT * FROM users WHERE email = ? COLLATE NOCASE OR username = ? COLLATE NOCASE"
+      )
+      .get(identifier, identifier);
+    return row === undefined ? undefined : this.mapRow(row);
+  }
+
+  recordFailedAttempt(userId: string, maximumAttempts: number): void {
+    this.database
+      .prepare<[number, string]>(
+        "UPDATE users SET failed_attempts = failed_attempts + 1, " +
+          "locked = CASE WHEN failed_attempts + 1 >= ? THEN 1 ELSE locked END " +
+          "WHERE id = ? AND locked = 0"
+      )
+      .run(maximumAttempts, userId);
+  }
+
+  clearFailedAttempts(userId: string): void {
+    this.database
+      .prepare<[string]>("UPDATE users SET failed_attempts = 0, locked = 0 WHERE id = ?")
+      .run(userId);
+  }
+
+  updatePassword(userId: string, passwordHash: string): void {
+    const result = this.database
+      .prepare<[string, string]>(
+        "UPDATE users SET password_hash = ?, must_change_password = 0, " +
+          "failed_attempts = 0, locked = 0 WHERE id = ?"
+      )
+      .run(passwordHash, userId);
+    if (result.changes !== 1) {
+      throw new Error("No fue posible actualizar la contraseña de la cuenta.");
+    }
+  }
 }
 
 function studentFromRow(row: RepositoryRow): StudentEntity {
@@ -208,6 +245,19 @@ function groupToRow(entity: GroupEntity): RepositoryRecord {
 export class GroupRepository extends BaseRepository<GroupEntity> {
   constructor(database: Database.Database) {
     super(database, "groups", groupFromRow, groupToRow);
+  }
+
+  findAssignedEducatorUserId(groupId: string): string | undefined {
+    const row = this.database
+      .prepare<[string], RepositoryRow>(
+        "SELECT educators.user_id AS educator_user_id FROM groups " +
+          "JOIN educators ON educators.id = groups.educator_id WHERE groups.id = ?"
+      )
+      .get(groupId);
+    if (row === undefined) {
+      return undefined;
+    }
+    return stringValue(row, "educator_user_id");
   }
 
   findByProgramId(programId: string, limit = 50, offset = 0): GroupEntity[] {

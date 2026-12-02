@@ -15,6 +15,7 @@ import {
   type UserEntity
 } from "../database/entities.js";
 import { createDatabase } from "../database/connection-pool-config.js";
+import { Argon2PasswordHasher } from "../auth/password-hasher.js";
 import {
   AttendanceRecordRepository,
   ClassSessionRepository,
@@ -31,6 +32,11 @@ import {
 
 const createdAt = "2026-08-15T12:00:00.000Z";
 const dateRange = { from: "2026-09-01", to: "2026-11-30" };
+const demoPasswords = {
+  administrative: "LucyAdminDemo2026!",
+  educator: "LucyEducatorDemo2026!",
+  student: "LucyStudentDemo2026!"
+} as const;
 
 const programData = [
   ["Laboratorio de Artes Visuales", "Exploración de técnicas, materiales e ideas visuales."],
@@ -105,13 +111,19 @@ function createEducators(): EducatorEntity[] {
   });
 }
 
-function createUsers(educators: EducatorEntity[]): UserEntity[] {
+interface DemoPasswordHashes {
+  administrative: string;
+  educator: string;
+  student: string;
+}
+
+function createUsers(educators: EducatorEntity[], passwordHashes: DemoPasswordHashes): UserEntity[] {
   const users: UserEntity[] = [
     {
       id: "user-admin-demo",
       email: "administrativo@example.test",
       username: "admin.demo",
-      passwordHash: null,
+      passwordHash: passwordHashes.administrative,
       role: "ADMINISTRATIVO",
       mustChangePassword: true,
       failedAttempts: 0,
@@ -126,7 +138,7 @@ function createUsers(educators: EducatorEntity[]): UserEntity[] {
       id: educator.userId,
       email: educator.email,
       username: `educador.demo.${number}`,
-      passwordHash: null,
+      passwordHash: index === 0 ? passwordHashes.educator : null,
       role: "EDUCADOR",
       mustChangePassword: true,
       failedAttempts: 0,
@@ -198,12 +210,15 @@ function createStudents(): StudentEntity[] {
   });
 }
 
-function createStudentUsers(students: StudentEntity[]): UserEntity[] {
+function createStudentUsers(
+  students: StudentEntity[],
+  passwordHashes: DemoPasswordHashes
+): UserEntity[] {
   return students.map((student, index) => ({
     id: student.userId,
     email: student.email,
     username: `estudiante.demo.${String(index + 1).padStart(3, "0")}`,
-    passwordHash: null,
+    passwordHash: index === 0 ? passwordHashes.student : null,
     role: "ESTUDIANTE",
     mustChangePassword: true,
     failedAttempts: 0,
@@ -268,7 +283,10 @@ function attendanceStatus(studentNumber: number, sessionNumber: number): Attenda
   return pattern < 2 ? "AUSENTE" : pattern === 2 ? "EXCUSADO" : "PRESENTE";
 }
 
-function seedWithinTransaction(database: Database.Database): SeedSummary {
+function seedWithinTransaction(
+  database: Database.Database,
+  passwordHashes: DemoPasswordHashes
+): SeedSummary {
   const userRepository = new UserRepository(database);
   const educatorRepository = new EducatorRepository(database);
   const studentRepository = new StudentRepository(database);
@@ -286,7 +304,10 @@ function seedWithinTransaction(database: Database.Database): SeedSummary {
   const programs = createPrograms();
   const groups = createGroups(programs, educators);
   const { indicators, levels } = createEvaluationCatalog(programs);
-  const users = [...createUsers(educators), ...createStudentUsers(students)];
+  const users = [
+    ...createUsers(educators, passwordHashes),
+    ...createStudentUsers(students, passwordHashes)
+  ];
 
   users.forEach((user) => userRepository.save(user));
   educators.forEach((educator) => educatorRepository.save(educator));
@@ -368,16 +389,33 @@ function seedWithinTransaction(database: Database.Database): SeedSummary {
   };
 }
 
-export function seedDemoData(database: Database.Database): SeedSummary {
-  return database.transaction(() => seedWithinTransaction(database))();
+export async function seedDemoData(database: Database.Database): Promise<SeedSummary> {
+  const hasher = new Argon2PasswordHasher();
+  const [administrative, educator, student] = await Promise.all([
+    hasher.hash(demoPasswords.administrative),
+    hasher.hash(demoPasswords.educator),
+    hasher.hash(demoPasswords.student)
+  ]);
+  const passwordHashes = { administrative, educator, student };
+  return database.transaction(() => seedWithinTransaction(database, passwordHashes))();
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+async function runSeed(): Promise<void> {
   const database = createDatabase();
   try {
-    const summary = seedDemoData(database);
+    const summary = await seedDemoData(database);
     console.log("Datos de demostración listos:", JSON.stringify(summary));
   } finally {
     database.close();
   }
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void runSeed().catch((error: unknown) => {
+    console.error(
+      "No fue posible cargar los datos de demostración.",
+      error instanceof Error ? error.message : "Error desconocido."
+    );
+    process.exitCode = 1;
+  });
 }
