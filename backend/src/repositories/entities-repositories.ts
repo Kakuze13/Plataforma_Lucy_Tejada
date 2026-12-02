@@ -476,6 +476,60 @@ export class AuditLogRepository extends BaseRepository<AuditLogEntity> {
   constructor(database: Database.Database) {
     super(database, "audit_logs", auditLogFromRow, auditLogToRow);
   }
+
+  saveMany(events: readonly AuditLogEntity[]): void {
+    const saveBatch = this.database.transaction((batch: readonly AuditLogEntity[]) => {
+      batch.forEach((event) => this.save(event));
+    });
+    saveBatch(events);
+  }
+
+  findFiltered(filters: {
+    eventType?: string;
+    entity?: string;
+    userId?: string;
+    from?: string;
+    to?: string;
+    page: number;
+    pageSize: number;
+  }): { items: AuditLogEntity[]; total: number } {
+    const conditions: string[] = [];
+    const values: (string | number)[] = [];
+    if (filters.eventType !== undefined) {
+      conditions.push("event_type = ?");
+      values.push(filters.eventType);
+    }
+    if (filters.entity !== undefined) {
+      conditions.push("entity = ?");
+      values.push(filters.entity);
+    }
+    if (filters.userId !== undefined) {
+      conditions.push("user_id = ?");
+      values.push(filters.userId);
+    }
+    if (filters.from !== undefined) {
+      conditions.push("timestamp >= ?");
+      values.push(filters.from);
+    }
+    if (filters.to !== undefined) {
+      conditions.push("timestamp <= ?");
+      values.push(filters.to);
+    }
+
+    const where = conditions.length === 0 ? "" : `WHERE ${conditions.join(" AND ")}`;
+    const total = this.database
+      .prepare<unknown[], { total: number }>(`SELECT COUNT(*) AS total FROM audit_logs ${where}`)
+      .get(...values)?.total ?? 0;
+    const offset = (filters.page - 1) * filters.pageSize;
+    const items = this.database
+      .prepare<unknown[], RepositoryRow>(
+        `SELECT * FROM audit_logs ${where} ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?`
+      )
+      .all(...values, filters.pageSize, offset)
+      .map((row) => this.mapRow(row));
+
+    return { items, total };
+  }
 }
 
 function outboxEmailFromRow(row: RepositoryRow): OutboxEmailEntity {

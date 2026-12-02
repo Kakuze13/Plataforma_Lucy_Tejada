@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import type { AuthOperations } from "./auth-service.js";
+import type { AuthOperations, AuthSession } from "./auth-service.js";
 import { JwtAuthMiddleware, type AuthenticatedRequest } from "./jwt-auth-middleware.js";
+import { AuthenticationError } from "./auth-errors.js";
+import type { AuditLogger } from "../audit/audit-service.js";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(254),
@@ -15,7 +17,8 @@ const changePasswordSchema = z.object({
 
 export function createAuthRouter(
   authService: AuthOperations,
-  jwtAuthMiddleware: JwtAuthMiddleware
+  jwtAuthMiddleware: JwtAuthMiddleware,
+  auditService: AuditLogger
 ): Router {
   const router = Router();
 
@@ -26,7 +29,16 @@ export function createAuthRouter(
       return;
     }
 
-    const session = await authService.authenticate(parsed.data.identifier, parsed.data.password);
+    let session: AuthSession;
+    try {
+      session = await authService.authenticate(parsed.data.identifier, parsed.data.password);
+    } catch (error) {
+      if (error instanceof AuthenticationError) {
+        auditService.logLogin(error.userId ?? null, false, request.ip ?? null);
+      }
+      throw error;
+    }
+    auditService.logLogin(session.user.id, true, request.ip ?? null);
     response.status(200).json(session);
   });
 
@@ -47,6 +59,13 @@ export function createAuthRouter(
       user.userId,
       parsed.data.currentPassword,
       parsed.data.newPassword
+    );
+    auditService.logDataChange(
+      user.userId,
+      "PASSWORD_CHANGED",
+      "users",
+      user.userId,
+      request.ip ?? null
     );
     response.status(200).json(session);
   });

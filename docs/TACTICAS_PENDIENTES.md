@@ -10,5 +10,6 @@ Este MVP se ejecuta en local. Las siguientes capacidades están fuera del alcanc
 | Copias de seguridad automáticas | Pendiente | Está explícitamente fuera del alcance del MVP. |
 | Recordatorios diarios programados (`ReminderScheduler`) | Pendiente | Corresponde a una fase posterior al MVP. |
 | HTTPS/TLS en producción | Pendiente | Se documentará como requisito de producción; el entorno local no configura TLS. |
+| Persistencia durable de eventos de auditoría pendientes | Pendiente | La cola en memoria conserva eventos ante fallas de escritura mientras el proceso siga activo, pero puede perderlos si el proceso se cierra inesperadamente. |
 
 Las capacidades de los módulos del MVP se implementarán en las fases correspondientes del plan. Este archivo se actualizará al cerrar el alcance y las tácticas en la Fase 11.

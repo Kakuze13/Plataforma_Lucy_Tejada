@@ -20,3 +20,8 @@
 - Solo se provisionan credenciales temporales para una cuenta por rol; las otras cuentas semilla se mantienen sin hash de contraseña hasta que se matriculen o configuren en una fase posterior.
 - Las claves incluidas en la documentación son exclusivas para la demostración local y deben cambiarse en el primer ingreso. No deben reutilizarse en producción.
 - Los tokens de acceso se mantienen en memoria en la SPA; al recargar la página, el usuario debe iniciar sesión nuevamente.
+
+## Fase 3
+
+- La consulta administrativa de auditoría filtra por tipo de evento, entidad, usuario y rango de fechas, con páginas de 20 registros.
+- La cola de auditoría reside en memoria del proceso; si la base de datos falla, los eventos permanecen en cola y se reintentan cada segundo. Un cierre inesperado del proceso puede perder eventos que aún no se hayan persistido.

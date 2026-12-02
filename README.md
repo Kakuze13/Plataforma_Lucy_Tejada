@@ -31,7 +31,7 @@ La aplicación web estará en `http://localhost:5173` y la API en `http://localh
 
 ## Estado
 
-Fase 2 completada: autenticación con Argon2id y JWT de 15 minutos, bloqueo por intentos fallidos, control por rol y recurso, e ingreso con cambio obligatorio de clave. La semilla crea 7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones.
+Fase 3 completada: autenticación con Argon2id y JWT de 15 minutos, bloqueo por intentos fallidos, control por rol y recurso, cambio obligatorio de clave, auditoría asíncrona de ingresos/cambios y consulta administrativa filtrable. La semilla crea 7 programas, 15 grupos, 8 educadores, 120 estudiantes, 390 sesiones, 3.120 registros de asistencia y 240 evaluaciones.
 
 ### Cuentas temporales de demostración
 

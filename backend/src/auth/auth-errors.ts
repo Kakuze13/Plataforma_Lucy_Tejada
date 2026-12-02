@@ -1,7 +1,7 @@
 export class AuthenticationError extends Error {
   readonly statusCode = 401;
 
-  constructor() {
+  constructor(readonly userId?: string) {
     super("El usuario o la contraseña no son válidos, o la cuenta está bloqueada.");
     this.name = "AuthenticationError";
   }

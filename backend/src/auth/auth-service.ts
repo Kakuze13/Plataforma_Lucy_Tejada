@@ -51,12 +51,12 @@ export class AuthService implements AuthOperations {
       if (user !== undefined && !user.locked) {
         this.users.recordFailedAttempt(user.id, this.maximumFailedAttempts);
       }
-      throw new AuthenticationError();
+      throw new AuthenticationError(user?.id);
     }
 
     if (!(await this.passwordHasher.verify(user.passwordHash, password))) {
       this.users.recordFailedAttempt(user.id, this.maximumFailedAttempts);
-      throw new AuthenticationError();
+      throw new AuthenticationError(user.id);
     }
 
     this.users.clearFailedAttempts(user.id);
@@ -80,7 +80,7 @@ export class AuthService implements AuthOperations {
     }
     if (!(await this.passwordHasher.verify(user.passwordHash, currentPassword))) {
       this.users.recordFailedAttempt(user.id, this.maximumFailedAttempts);
-      throw new AuthenticationError();
+      throw new AuthenticationError(user.id);
     }
 
     const passwordHash = await this.passwordHasher.hash(newPassword);

@@ -1,8 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ChangePasswordPage } from "./auth/ChangePasswordPage";
 import { LoginPage } from "./auth/LoginPage";
 import type { UserRole } from "./auth/auth-types";
+import { AuditLogPage } from "./audit/AuditLogPage";
 import LandingPage from "./pages/LandingPage";
 
 function SessionHome() {
@@ -36,6 +37,11 @@ function SessionHome() {
         <p className="mt-2 text-sm leading-6 text-ink/65">
           El espacio de trabajo de tu perfil se habilitará en las siguientes fases.
         </p>
+        {session.user.role === "ADMINISTRATIVO" && (
+          <Link className="mt-5 inline-flex font-semibold text-indigo underline-offset-4 hover:underline" to="/auditoria">
+            Consultar auditoría
+          </Link>
+        )}
         <button
           className="mt-7 rounded-full border border-indigo/20 px-5 py-3 font-semibold text-indigo transition hover:bg-indigo/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo"
           onClick={logout}
@@ -78,6 +84,20 @@ function AppRoutes() {
         }
       />
       <Route path="/inicio" element={<SessionHome />} />
+      <Route
+        path="/auditoria"
+        element={
+          session === null ? (
+            <Navigate to="/login" replace />
+          ) : session.user.mustChangePassword ? (
+            <Navigate to="/cambiar-clave" replace />
+          ) : session.user.role === "ADMINISTRATIVO" ? (
+            <AuditLogPage />
+          ) : (
+            <Navigate to="/inicio" replace />
+          )
+        }
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
